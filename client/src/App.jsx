@@ -6,6 +6,7 @@ import PropertiesPanel from './components/PropertiesPanel.jsx';
 import NewCanvasModal from './components/NewCanvasModal.jsx';
 import SavedCanvasesModal from './components/SavedCanvasesModal.jsx';
 import { createDefaultElement } from './utils/elementFactory.js';
+import { useCanvasHistory } from './hooks/useCanvasHistory.js';
 import {
   createCanvas,
   deleteCanvas,
@@ -17,9 +18,18 @@ import {
 function App() {
   const [canvasId, setCanvasId] = useState(null);
   const [canvasName, setCanvasName] = useState('Untitled Canvas');
-  const [elements, setElements] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+
+  const {
+    elements,
+    canUndo,
+    canRedo,
+    commitElements,
+    undo,
+    redo,
+    resetHistory,
+  } = useCanvasHistory([]);
 
   // Save & list modal states
   const [isSaving, setIsSaving] = useState(false);
@@ -33,7 +43,8 @@ function App() {
   const [statusMessage, setStatusMessage] = useState(null);
 
   const stageRef = useRef(null);
-  const selectedElement = elements.find((item) => item.id === selectedId) || null;
+  const selectedIndex = elements.findIndex((item) => item.id === selectedId);
+  const selectedElement = selectedIndex >= 0 ? elements[selectedIndex] : null;
 
   function showStatus(text, type = 'success') {
     setStatusMessage({ text, type });
@@ -52,13 +63,13 @@ function App() {
 
   function handleAddElement(type) {
     const newElement = createDefaultElement(type, elements.length);
-    setElements((prev) => [...prev, newElement]);
+    commitElements((prev) => [...prev, newElement]);
     setSelectedId(newElement.id);
     setHasUnsavedChanges(true);
   }
 
   function handleUpdateElement(id, updates) {
-    setElements((prev) =>
+    commitElements((prev) =>
       prev.map((item) => (item.id === id ? { ...item, ...updates } : item))
     );
     setHasUnsavedChanges(true);
@@ -66,20 +77,78 @@ function App() {
 
   function handleDeleteSelected() {
     if (!selectedId) return;
-    setElements((prev) => prev.filter((item) => item.id !== selectedId));
+    commitElements((prev) => prev.filter((item) => item.id !== selectedId));
     setSelectedId(null);
     setHasUnsavedChanges(true);
   }
 
-  // Delete / Backspace keyboard shortcut
+  function handleBringForward() {
+    if (selectedIndex < 0 || selectedIndex >= elements.length - 1) return;
+    commitElements((prev) => {
+      const copy = [...prev];
+      const [item] = copy.splice(selectedIndex, 1);
+      copy.splice(selectedIndex + 1, 0, item);
+      return copy;
+    });
+    setHasUnsavedChanges(true);
+  }
+
+  function handleSendBackward() {
+    if (selectedIndex <= 0) return;
+    commitElements((prev) => {
+      const copy = [...prev];
+      const [item] = copy.splice(selectedIndex, 1);
+      copy.splice(selectedIndex - 1, 0, item);
+      return copy;
+    });
+    setHasUnsavedChanges(true);
+  }
+
+  function handleExportPng() {
+    const stage = stageRef.current;
+    if (!stage) return;
+
+    const previousSelected = selectedId;
+    setSelectedId(null);
+
+    // Wait one animation frame so selection box is hidden before exporting
+    requestAnimationFrame(() => {
+      const dataUrl = stage.toDataURL({ pixelRatio: 2 });
+      const link = document.createElement('a');
+      const safeName = (canvasName.trim() || 'canvas').replace(/[^a-z0-9-_]+/gi, '-').toLowerCase();
+      link.download = `${safeName}.png`;
+      link.href = dataUrl;
+      link.click();
+      setSelectedId(previousSelected);
+      showStatus('Exported canvas as PNG');
+    });
+  }
+
+  // Keyboard shortcuts: Delete/Backspace, Undo (Ctrl+Z), Redo (Ctrl+Y / Ctrl+Shift+Z)
   useEffect(() => {
     function handleKeyDown(e) {
       const tagName = e.target.tagName;
       if (tagName === 'INPUT' || tagName === 'TEXTAREA') return;
 
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) {
+          redo();
+        } else {
+          undo();
+        }
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        redo();
+        return;
+      }
+
       if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) {
         e.preventDefault();
-        setElements((prev) => prev.filter((item) => item.id !== selectedId));
+        commitElements((prev) => prev.filter((item) => item.id !== selectedId));
         setSelectedId(null);
         setHasUnsavedChanges(true);
       }
@@ -87,7 +156,7 @@ function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedId]);
+  }, [selectedId, undo, redo, commitElements]);
 
   async function loadSavedCanvases() {
     setIsLoadingList(true);
@@ -117,7 +186,7 @@ function App() {
 
       setCanvasId(saved._id);
       setCanvasName(saved.name);
-      setElements(saved.elements || []);
+      resetHistory(saved.elements || []);
       setHasUnsavedChanges(false);
       showStatus(`Saved "${saved.name}"`);
     } catch (err) {
@@ -133,7 +202,7 @@ function App() {
       const created = await createCanvas({ name, elements: [] });
       setCanvasId(created._id);
       setCanvasName(created.name);
-      setElements([]);
+      resetHistory([]);
       setSelectedId(null);
       setHasUnsavedChanges(false);
       setIsNewModalOpen(false);
@@ -153,7 +222,7 @@ function App() {
       const loaded = await fetchCanvasById(id);
       setCanvasId(loaded._id);
       setCanvasName(loaded.name);
-      setElements(loaded.elements || []);
+      resetHistory(loaded.elements || []);
       setSelectedId(null);
       setHasUnsavedChanges(false);
       setIsListModalOpen(false);
@@ -172,7 +241,7 @@ function App() {
       if (canvasId === id) {
         setCanvasId(null);
         setCanvasName('Untitled Canvas');
-        setElements([]);
+        resetHistory([]);
         setSelectedId(null);
         setHasUnsavedChanges(false);
       }
@@ -190,6 +259,11 @@ function App() {
         onNewCanvas={() => setIsNewModalOpen(true)}
         onSaveCanvas={handleSaveCanvas}
         onToggleSavedList={handleOpenSavedList}
+        onExportPng={handleExportPng}
+        onUndo={undo}
+        onRedo={redo}
+        canUndo={canUndo}
+        canRedo={canRedo}
         isSaving={isSaving}
         hasUnsavedChanges={hasUnsavedChanges}
       />
@@ -212,6 +286,10 @@ function App() {
         <PropertiesPanel
           selectedElement={selectedElement}
           onChange={handleUpdateElement}
+          onBringForward={handleBringForward}
+          onSendBackward={handleSendBackward}
+          canBringForward={selectedIndex >= 0 && selectedIndex < elements.length - 1}
+          canSendBackward={selectedIndex > 0}
         />
 
         {statusMessage && (

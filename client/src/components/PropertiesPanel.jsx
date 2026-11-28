@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { SlidersHorizontal } from 'lucide-react';
+import { ArrowDown, ArrowUp, SlidersHorizontal } from 'lucide-react';
 
 const PRESET_COLORS = ['#2563eb', '#0f172a', '#10b981', '#f59e0b', '#ef4444', '#64748b'];
 
@@ -49,9 +49,16 @@ function NumberField({ label, value, min, max, onChange }) {
 }
 
 /**
- * Right-hand inspector panel providing live two-way editing for the selected element.
+ * Right-hand inspector panel providing live two-way editing and layer order controls.
  */
-function PropertiesPanel({ selectedElement, onChange }) {
+function PropertiesPanel({
+  selectedElement,
+  onChange,
+  onBringForward,
+  onSendBackward,
+  canBringForward = false,
+  canSendBackward = false,
+}) {
   if (!selectedElement) {
     return (
       <aside className="w-72 bg-white border-l border-slate-200 p-5 flex flex-col shrink-0">
@@ -165,6 +172,31 @@ function PropertiesPanel({ selectedElement, onChange }) {
           value={selectedElement.rotation || 0}
           onChange={(val) => updateField('rotation', val)}
         />
+      </section>
+
+      {/* Layer Ordering */}
+      <section className="space-y-2">
+        <h3 className="text-xs font-medium text-slate-600">Layer Order</h3>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={onBringForward}
+            disabled={!canBringForward}
+            className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          >
+            <ArrowUp className="w-3.5 h-3.5" />
+            Forward
+          </button>
+          <button
+            type="button"
+            onClick={onSendBackward}
+            disabled={!canSendBackward}
+            className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          >
+            <ArrowDown className="w-3.5 h-3.5" />
+            Backward
+          </button>
+        </div>
       </section>
 
       {/* Fill Color */}
