@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import mongoose from 'mongoose';
+import canvasRoutes from './routes/canvasRoutes.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 
 const app = express();
@@ -24,7 +25,8 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// Canvas routes will be mounted here in Part 3
+// Mount canvas CRUD REST API routes
+app.use('/api/canvases', canvasRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
