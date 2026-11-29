@@ -8,7 +8,7 @@ const defaultDirectory = fileURLToPath(new URL('../.auth-data/', import.meta.url
 let accountMutation = Promise.resolve();
 
 function dataDirectory() {
-  return process.env.AUTH_DATA_DIR || defaultDirectory;
+  return process.env.AUTH_DATA_DIR || (process.env.VERCEL ? '/tmp/mini-canvas-auth' : defaultDirectory);
 }
 
 function accountPath(email) {

@@ -9,10 +9,12 @@ import { notFound, errorHandler } from './middleware/errorHandler.js';
 
 const app = express();
 
+const allowedOrigin = (process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/+$/, '');
+
 // Allow requests from the frontend origin
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || 'http://localhost:5173',
+    origin: allowedOrigin,
     credentials: true,
   })
 );

@@ -16,7 +16,13 @@ function sessionToken(req) {
 }
 
 function cookieOptions() {
-  return { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'strict', path: '/api' };
+  const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
+  return {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: isProd ? 'none' : 'strict',
+    path: '/api',
+  };
 }
 
 export function startSession(req, res, account) {
@@ -55,8 +61,9 @@ export async function readSession(req) {
 
 export function requireTrustedOrigin(req, res, next) {
   const origin = req.get('Origin');
+  const allowedOrigin = (process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/+$/, '');
   if (origin && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
-    origin !== (process.env.CLIENT_URL || 'http://localhost:5173')) {
+    origin !== allowedOrigin) {
     return res.status(403).json({ message: 'This origin is not allowed to make changes.' });
   }
   next();
