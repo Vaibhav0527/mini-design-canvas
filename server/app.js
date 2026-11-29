@@ -22,6 +22,11 @@ app.use(
 app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
 
+// Root status endpoint
+app.get('/', (req, res) => {
+  res.status(200).json({ status: 'ok', message: 'Mini Design Canvas API is running' });
+});
+
 // Health check endpoint to verify server and database status
 app.get('/api/health', (req, res) => {
   const isConnected = mongoose.connection.readyState === 1;
