@@ -61,6 +61,7 @@ const elementSchema = new mongoose.Schema(
     fontStyle: { type: String },
     align: { type: String },
     // Pencil / line: flat array of relative [x0,y0,x1,y1,...] offsets
+    strokeType: { type: String },
     points: { type: [Number], default: undefined },
     // Image: data URL or image source URL
     src: { type: String },

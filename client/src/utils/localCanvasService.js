@@ -41,7 +41,7 @@ export function saveLocalCanvas(canvas) {
     return doc;
   } catch (err) {
     console.error('Failed to save to localStorage:', err);
-    return canvas;
+    return null;
   }
 }
 

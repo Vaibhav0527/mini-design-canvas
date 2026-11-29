@@ -95,6 +95,7 @@ function Header({
         <button
           type="button"
           onClick={onNewCanvas}
+          disabled={isSaving}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 transition-colors"
         >
           <FilePlus2 className="w-4 h-4 text-slate-500" />
@@ -104,6 +105,7 @@ function Header({
         <button
           type="button"
           onClick={onToggleSavedList}
+          disabled={isSaving}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 transition-colors"
         >
           <FolderOpen className="w-4 h-4 text-slate-500" />

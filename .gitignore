@@ -15,6 +15,7 @@ server/.auth-data/
 # Build outputs
 dist/
 client/dist/
+client/test-results/
 build/
 
 # Logs & OS files

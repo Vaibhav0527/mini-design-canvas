@@ -36,17 +36,9 @@ function CanvasImageShape({ element, commonProps }) {
 
 /**
  * Renders any element type: rect, circle, text, star, triangle, pencil, line, image.
- * Normalizes Konva Transformer drag/resize/rotate events back to true pixel state.
  */
-function CanvasShape({ element, activeTool, onChange, onDragStart, onDragEnd, registerRef }) {
-  const isDrawingTool =
-    activeTool === 'pencil' ||
-    activeTool === 'line' ||
-    activeTool === 'rect' ||
-    activeTool === 'circle' ||
-    activeTool === 'triangle' ||
-    activeTool === 'star';
-  const fillValue = element.fill ? element.fill : (element.type === 'text' ? '#0f172a' : undefined);
+function CanvasShape({ element, activeTool, onDragStart, onDragEnd, registerRef }) {
+  const fillValue = element.fill ?? (element.type === 'text' ? '#0f172a' : undefined);
 
   const commonProps = {
     id: element.id,
@@ -58,100 +50,27 @@ function CanvasShape({ element, activeTool, onChange, onDragStart, onDragEnd, re
     strokeWidth: element.strokeWidth || 0,
     opacity: element.opacity !== undefined ? element.opacity : 1,
     draggable: activeTool === 'select',
-    listening: !isDrawingTool,
+    listening: activeTool === 'select' || activeTool === 'bucket',
     onDragStart,
     onDragEnd,
-    onTransformEnd: (e) => {
-      const node = e.target;
-      const scaleX = node.scaleX();
-      const scaleY = node.scaleY();
-      const absScaleX = Math.abs(scaleX);
-      const absScaleY = Math.abs(scaleY);
-      node.scaleX(1);
-      node.scaleY(1);
-
-      const updates = {
-        x: Math.round(node.x()),
-        y: Math.round(node.y()),
-        rotation: Math.round(node.rotation()),
-      };
-
-      if (element.type === 'rect' || element.type === 'image') {
-        updates.width = Math.max(10, Math.round((element.width || node.width()) * absScaleX));
-        updates.height = Math.max(10, Math.round((element.height || node.height()) * absScaleY));
-      } else if (element.type === 'circle') {
-        // Use whichever axis changed most so side handles shrink and grow cleanly
-        const dominantScale =
-          Math.abs(absScaleX - 1) >= Math.abs(absScaleY - 1) ? absScaleX : absScaleY;
-        updates.radius = Math.max(10, Math.round((element.radius || 50) * dominantScale));
-      } else if (element.type === 'star') {
-        const dominantScale =
-          Math.abs(absScaleX - 1) >= Math.abs(absScaleY - 1) ? absScaleX : absScaleY;
-        updates.outerRadius = Math.max(15, Math.round((element.outerRadius || 60) * dominantScale));
-        updates.innerRadius = Math.max(5, Math.round((element.innerRadius || 30) * dominantScale));
-      } else if (element.type === 'triangle') {
-        updates.width = Math.max(10, Math.round((element.width || 120) * absScaleX));
-        updates.height = Math.max(10, Math.round((element.height || 100) * absScaleY));
-      } else if (element.type === 'text') {
-        updates.width = Math.max(40, Math.round((element.width || node.width()) * absScaleX));
-        // Side-handle drags only adjust wrapping width without stretching font size
-        if (Math.abs(absScaleY - 1) > 0.01) {
-          updates.fontSize = Math.max(
-            8,
-            Math.min(200, Math.round((element.fontSize || 24) * absScaleY))
-          );
-        }
-      } else if (element.type === 'pencil' || element.type === 'line') {
-        updates.points = (element.points || []).map((v, i) =>
-          Math.round((i % 2 === 0 ? v * scaleX : v * scaleY) * 10) / 10
-        );
-      }
-
-      onChange(element.id, updates);
-    },
     ref: (node) => registerRef(element.id, node),
   };
 
   if (element.type === 'rect') {
     const w = element.width || 120;
     const h = element.height || 80;
-    const cr = element.cornerRadius || 0;
     return (
       <Rect
         {...commonProps}
         width={w}
         height={h}
-        cornerRadius={cr}
-        hitFunc={(ctx, shape) => {
-          ctx.beginPath();
-          if (cr > 0 && typeof ctx.roundRect === 'function') {
-            ctx.roundRect(0, 0, w, h, cr);
-          } else {
-            ctx.rect(0, 0, w, h);
-          }
-          ctx.closePath();
-          ctx.fill();
-          ctx.fillStrokeShape(shape);
-        }}
+        cornerRadius={element.cornerRadius || 0}
       />
     );
   }
 
   if (element.type === 'circle') {
-    const r = element.radius || 50;
-    return (
-      <Circle
-        {...commonProps}
-        radius={r}
-        hitFunc={(ctx, shape) => {
-          ctx.beginPath();
-          ctx.arc(0, 0, r, 0, Math.PI * 2, false);
-          ctx.closePath();
-          ctx.fill();
-          ctx.fillStrokeShape(shape);
-        }}
-      />
-    );
+    return <Circle {...commonProps} radius={element.radius || 50} />;
   }
 
   if (element.type === 'star') {
@@ -161,13 +80,6 @@ function CanvasShape({ element, activeTool, onChange, onDragStart, onDragEnd, re
         numPoints={element.numPoints || 5}
         innerRadius={element.innerRadius || 30}
         outerRadius={element.outerRadius || 60}
-        hitFunc={(ctx, shape) => {
-          if (typeof shape._sceneFunc === 'function') {
-            shape._sceneFunc(ctx);
-          }
-          ctx.fill();
-          ctx.fillStrokeShape(shape);
-        }}
       />
     );
   }
@@ -180,15 +92,6 @@ function CanvasShape({ element, activeTool, onChange, onDragStart, onDragEnd, re
         {...commonProps}
         points={[w / 2, 0, w, h, 0, h]}
         closed={true}
-        hitFunc={(ctx, shape) => {
-          ctx.beginPath();
-          ctx.moveTo(w / 2, 0);
-          ctx.lineTo(w, h);
-          ctx.lineTo(0, h);
-          ctx.closePath();
-          ctx.fill();
-          ctx.fillStrokeShape(shape);
-        }}
       />
     );
   }
@@ -400,7 +303,7 @@ function CanvasShape({ element, activeTool, onChange, onDragStart, onDragEnd, re
   return (
     <Text
       {...commonProps}
-      text={element.text || 'Text'}
+      text={element.text ?? 'Text'}
       fontSize={element.fontSize || 24}
       fontFamily={element.fontFamily || 'Inter'}
       fontStyle={element.fontStyle || 'normal'}

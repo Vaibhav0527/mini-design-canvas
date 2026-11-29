@@ -45,7 +45,7 @@ function NumberField({ label, value, min, max, step = 1, onChange }) {
     if (min !== undefined) clamped = Math.max(min, clamped);
     if (max !== undefined) clamped = Math.min(max, clamped);
     setDraft(String(clamped));
-    onChange(clamped);
+    if (clamped !== value) onChange(clamped);
   }
 
   return (
@@ -146,7 +146,8 @@ function PropertiesPanel({
   }
 
   const el = selectedElement;
-  const supportsFill = el.type !== 'image' && el.type !== 'line';
+  const supportsFill = el.type !== 'image' && el.type !== 'line' &&
+    (el.type !== 'pencil' || !el.strokeType || el.strokeType === 'normal');
   const supportsDimensions = el.type !== 'pencil' && el.type !== 'line';
 
   return (

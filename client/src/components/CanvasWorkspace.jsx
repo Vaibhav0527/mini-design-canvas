@@ -1,10 +1,11 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Stage, Layer, Rect, Circle, Line, Star, Group, Transformer } from 'react-konva';
-import { Minus, Plus, Info } from 'lucide-react';
+import { Minus, Plus } from 'lucide-react';
 import CanvasShape from './CanvasShape.jsx';
 import PencilOptionsBar from './PencilOptionsBar.jsx';
 import { getSparkleParticles, getSprayParticles } from '../utils/brushHelper.js';
 import { boundsIntersect } from '../utils/boundsHelper.js';
+import { finishShapeTransform } from '../utils/shapeTransform.js';
 
 export const STAGE_WIDTH = 820;
 export const STAGE_HEIGHT = 520;
@@ -66,6 +67,7 @@ function CanvasWorkspace({
   const isDrawingRef = useRef(false);
   const drawPointsRef = useRef([]);
   const [previewPoints, setPreviewPoints] = useState(null);
+  const drawingPointer = useRef(null);
 
   // Transformer & Shape references
   const transformerRef = useRef(null);
@@ -143,6 +145,15 @@ function CanvasWorkspace({
       }
     }
     if (Object.keys(updates).length > 0) onUpdateMultipleElements(updates);
+  }
+
+  function handleTransformEnd() {
+    const updates = {};
+    for (const node of transformerRef.current.nodes()) {
+      const element = elements.find(item => item.id === node.id());
+      if (element) updates[element.id] = finishShapeTransform(element, node);
+    }
+    if (Object.keys(updates).length) onUpdateMultipleElements(updates);
   }
 
   function handleStageClick(e) {
@@ -261,8 +272,12 @@ function CanvasWorkspace({
     onSelectMultiple(evt.shiftKey ? [...new Set([...selection, ...matchingIds])] : matchingIds);
   }
 
-  // Mouse / Touch Down: Start a shape, line, or pencil stroke.
-  function handleMouseDown(e) {
+  function handlePointerDown(e) {
+    if (activeTool === 'select') return handleSelectionPointerDown(e);
+    if (activeTool === 'bucket' || !e.evt.isPrimary || e.evt.button !== 0) return;
+    drawingPointer.current = e.evt.pointerId;
+    // Keep receiving the final position when the pointer leaves the artboard.
+    stageRef.current.content.setPointerCapture(e.evt.pointerId);
     const { x, y } = getStagePos();
     const isShift = Boolean(e.evt?.shiftKey);
 
@@ -295,7 +310,7 @@ function CanvasWorkspace({
   }
 
   // Mouse / Touch Move: Update the drawing previews and select tool cursor.
-  function handleMouseMove(e) {
+  function handlePointerMove(e) {
     if (activeTool === 'select') {
       if (marqueeRef.current || movingNodesRef.current) return;
       const id = getElementId(e.target);
@@ -309,6 +324,7 @@ function CanvasWorkspace({
       return;
     }
 
+    if (drawingPointer.current !== e.evt.pointerId) return;
     const { x, y } = getStagePos();
     const isShift = Boolean(e.evt?.shiftKey);
 
@@ -324,7 +340,7 @@ function CanvasWorkspace({
     // 2. Pencil / Line Drawing Preview
     if (isDrawingRef.current) {
       if (activeTool === 'pencil') {
-        drawPointsRef.current = [...drawPointsRef.current, x, y];
+        drawPointsRef.current.push(x, y);
         setPreviewPoints([...drawPointsRef.current]);
       } else if (activeTool === 'line') {
         const [sx, sy] = drawPointsRef.current;
@@ -334,17 +350,20 @@ function CanvasWorkspace({
   }
 
   // Mouse / Touch Up: Commit a new shape or stroke.
-  function handleMouseUp(e) {
+  function handlePointerUp(e) {
+    if (drawingPointer.current !== e.evt.pointerId) return;
+    drawingPointer.current = null;
+    const end = getStagePos();
     const isShift = Boolean(e.evt?.shiftKey);
 
     // 1. Finalize MS Paint Shape Creation
     if (shapeDrawRef.current) {
-      const { type, startX, startY, currentX, currentY } = shapeDrawRef.current;
+      const { type, startX, startY } = shapeDrawRef.current;
       shapeDrawRef.current = null;
       setPreviewShape(null);
 
-      let dx = currentX - startX;
-      let dy = currentY - startY;
+      let dx = end.x - startX;
+      let dy = end.y - startY;
 
       if (isShift) {
         const size = Math.max(Math.abs(dx), Math.abs(dy));
@@ -365,8 +384,8 @@ function CanvasWorkspace({
       if (Math.abs(dx) >= 5 || Math.abs(dy) >= 5) {
         const minX = Math.min(startX, startX + dx);
         const minY = Math.min(startY, startY + dy);
-        const width = Math.abs(dx);
-        const height = Math.abs(dy);
+        const width = Math.max(1, Math.abs(dx));
+        const height = Math.max(1, Math.abs(dy));
 
         if (type === 'rect') {
           newEl = {
@@ -506,10 +525,10 @@ function CanvasWorkspace({
       isDrawingRef.current = false;
       setPreviewPoints(null);
 
-      const pts =
-        activeTool === 'line'
-          ? previewPoints || drawPointsRef.current
-          : drawPointsRef.current;
+      const pts = drawPointsRef.current;
+      if (pts.length === 2 || pts.at(-2) !== end.x || pts.at(-1) !== end.y) {
+        pts.push(end.x, end.y);
+      }
 
       if (pts && pts.length >= 4) {
         const ox = pts[0];
@@ -528,6 +547,18 @@ function CanvasWorkspace({
       drawPointsRef.current = [];
     }
   }
+
+  function cancelDrawing(e) {
+    if (e && e.pointerId !== drawingPointer.current) return;
+    drawingPointer.current = null;
+    shapeDrawRef.current = null;
+    isDrawingRef.current = false;
+    drawPointsRef.current = [];
+    setPreviewShape(null);
+    setPreviewPoints(null);
+  }
+
+  useLayoutEffect(cancelDrawing, [activeTool]);
 
   function handleDragOver(e) {
     if (e.dataTransfer?.types?.includes('Files')) {
@@ -550,9 +581,9 @@ function CanvasWorkspace({
   }
 
   const cursor = TOOL_CURSOR[activeTool] || 'default';
-  const isSelectedPencil =
-    selectedId &&
-    elements.find((el) => el.id === selectedId)?.type === 'pencil';
+  const selectedPencil = activeTool === 'select' && selection.length === 1
+    ? elements.find(el => el.id === selectedId && el.type === 'pencil')
+    : null;
 
   return (
     <main
@@ -561,11 +592,8 @@ function CanvasWorkspace({
           onSelectMultiple?.([]);
         }
       }}
-      onMouseUp={(e) => {
-        if (shapeDrawRef.current || isDrawingRef.current) {
-          handleMouseUp(e);
-        }
-      }}
+      onPointerCancel={cancelDrawing}
+      onLostPointerCapture={cancelDrawing}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
@@ -573,14 +601,14 @@ function CanvasWorkspace({
       style={{ cursor }}
     >
       {/* Floating Pencil Options Bar when Pencil is active or selected */}
-      {(activeTool === 'pencil' || isSelectedPencil) && (
+      {(activeTool === 'pencil' || selectedPencil) && (
         <PencilOptionsBar
-          brushType={pencilBrush}
-          onChangeBrushType={onChangePencilBrush}
-          strokeWidth={pencilWidth}
-          onChangeStrokeWidth={onChangePencilWidth}
-          strokeColor={pencilColor}
-          onChangeStrokeColor={onChangePencilColor}
+          brushType={selectedPencil ? selectedPencil.strokeType || 'normal' : pencilBrush}
+          onChangeBrushType={selectedPencil ? strokeType => onUpdateElement(selectedId, { strokeType }) : onChangePencilBrush}
+          strokeWidth={selectedPencil ? selectedPencil.strokeWidth ?? 3 : pencilWidth}
+          onChangeStrokeWidth={selectedPencil ? strokeWidth => onUpdateElement(selectedId, { strokeWidth }) : onChangePencilWidth}
+          strokeColor={selectedPencil ? selectedPencil.stroke || '#0f172a' : pencilColor}
+          onChangeStrokeColor={selectedPencil ? stroke => onUpdateElement(selectedId, { stroke }) : onChangePencilColor}
         />
       )}
 
@@ -592,7 +620,7 @@ function CanvasWorkspace({
         style={{
           width: Math.round(STAGE_WIDTH * zoom),
           height: Math.round(STAGE_HEIGHT * zoom),
-          touchAction: activeTool === 'select' ? 'none' : undefined,
+          touchAction: 'none',
         }}
       >
         <Stage
@@ -603,13 +631,9 @@ function CanvasWorkspace({
           scaleY={zoom}
           onClick={handleStageClick}
           onTap={handleStageClick}
-          onPointerDown={handleSelectionPointerDown}
-          onMouseDown={handleMouseDown}
-          onMouseMove={handleMouseMove}
-          onMouseUp={handleMouseUp}
-          onTouchStart={handleMouseDown}
-          onTouchMove={handleMouseMove}
-          onTouchEnd={handleMouseUp}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
         >
           <Layer>
             <Rect
@@ -626,7 +650,6 @@ function CanvasWorkspace({
                 key={element.id}
                 element={element}
                 activeTool={activeTool}
-                onChange={onUpdateElement}
                 onDragStart={handleShapeDragStart}
                 onDragEnd={handleShapeDragEnd}
                 registerRef={registerShapeRef}
@@ -635,9 +658,10 @@ function CanvasWorkspace({
 
             <Transformer
               ref={transformerRef}
+              onTransformEnd={handleTransformEnd}
               rotateEnabled={true}
               flipEnabled={false}
-              shouldOverdrawWholeArea={selection.length > 1}
+              shouldOverdrawWholeArea={selection.length > 0}
               borderStroke="#2563eb"
               borderStrokeWidth={1.5}
               anchorStroke="#2563eb"

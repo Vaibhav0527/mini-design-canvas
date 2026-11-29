@@ -12,7 +12,8 @@ Users can create, select, drag, resize, rotate, customize, save, reopen, and exp
 - **Interactive 2D Canvas Editor (React Konva)**
   - Add **Rectangle**, **Circle**, **Triangle**, **Star**, **Text**, **Line**, **Freehand Pencil** (with automatic circle/rectangle/triangle shape detection), and **Image Import** (toolbar upload, drag-and-drop onto artboard, or `Ctrl+V` clipboard paste)
   - Click an element to select it with a `Transformer` bounding box
-  - Drag to reposition, drag edge or corner handles to resize smoothly and rotate
+  - Drag inside a selection box to move the selected objects. Drag an edge or corner handle to resize, or the top rotation handle to rotate.
+  - Shift-click to add or remove objects from the selection. Drag across empty artboard space to select several objects at once.
   - Click empty artboard area to deselect
   - Delete selected elements via toolbar button or `Delete` / `Backspace` key
 - **Live Two-Way Properties Panel**
@@ -63,7 +64,7 @@ mini-design-canvas/
 
 ### Key Design Decisions
 - **Single Source of Truth in React State:** All shapes live in a normalized `elements` array (`id`, `type`, `x`, `y`, `width`, `height`, `radius`, `rotation`, `fill`, `text`, `fontSize`). Both React Konva and `PropertiesPanel` read from and update this same array, keeping two-way sync straightforward.
-- **Scale Reset on Konva Transform:** Konva `Transformer` adjusts `scaleX` and `scaleY` during resize. `CanvasShape` multiplies those scale factors into `width`/`height`/`radius`/`fontSize` on `onTransformEnd` and resets scale back to `1`, ensuring clean pixel values are stored in MongoDB.
+- **Resize and rotation:** The editor converts Konva transforms into saved element dimensions and positions. Each group transformation creates one undo step.
 
 ---
 
@@ -170,7 +171,9 @@ Base URL: `http://localhost:5000/api`
 
 ---
 
+## Editor regression tests
+
+From `client/`, run `npx playwright install chromium` followed by `npm test`. The suite starts a local Vite server and uses an isolated browser session with test API responses.
+
 ## Known Limitations
 - Fixed artboard dimensions (`820 × 520` px)
-- Single-element selection only (no multi-select marquee or grouping)
-- No user authentication or multi-user access control (canvases are shared across the configured database)
