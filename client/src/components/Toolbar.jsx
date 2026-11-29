@@ -1,36 +1,58 @@
-import { Square, Circle, Type, Trash2, Star, Triangle, Pencil, Minus, MousePointer2 } from 'lucide-react';
+import { useRef } from 'react';
+import {
+  Square,
+  Circle,
+  Type,
+  Trash2,
+  Star,
+  Triangle,
+  Pencil,
+  Minus,
+  MousePointer2,
+  ImagePlus,
+} from 'lucide-react';
 
 const SHAPE_TOOLS = [
-  { type: 'rect',     label: 'Rect',   icon: Square,       mode: 'add' },
-  { type: 'circle',   label: 'Circle', icon: Circle,       mode: 'add' },
-  { type: 'triangle', label: 'Tri',    icon: Triangle,     mode: 'add' },
-  { type: 'star',     label: 'Star',   icon: Star,         mode: 'add' },
-  { type: 'text',     label: 'Text',   icon: Type,         mode: 'add' },
+  { type: 'rect',     label: 'Rect',   icon: Square,   mode: 'add' },
+  { type: 'circle',   label: 'Circle', icon: Circle,   mode: 'add' },
+  { type: 'triangle', label: 'Tri',    icon: Triangle, mode: 'add' },
+  { type: 'star',     label: 'Star',   icon: Star,     mode: 'add' },
+  { type: 'text',     label: 'Text',   icon: Type,     mode: 'add' },
 ];
 
 const DRAW_TOOLS = [
-  { type: 'pencil', label: 'Pencil', icon: Pencil,       mode: 'draw' },
-  { type: 'line',   label: 'Line',   icon: Minus,        mode: 'draw' },
+  { type: 'pencil', label: 'Pencil', icon: Pencil, mode: 'draw' },
+  { type: 'line',   label: 'Line',   icon: Minus,  mode: 'draw' },
 ];
 
 /**
- * Left toolbar for selecting tools and deleting elements.
- *
- * Props:
- *  - activeTool: current active tool string ('select', 'pencil', 'line', ...)
- *  - onSelectTool: called with tool type for drawing tools (pencil, line)
- *  - onAddElement:  called with element type for instant-add tools
- *  - onDeleteSelected / hasSelection
+ * Left vertical toolbar for selecting tools, adding shapes/images, and deleting elements.
  */
-function Toolbar({ activeTool, onSelectTool, onAddElement, onDeleteSelected, hasSelection }) {
+function Toolbar({
+  activeTool,
+  onSelectTool,
+  onAddElement,
+  onImportImage,
+  onDeleteSelected,
+  hasSelection,
+}) {
+  const fileInputRef = useRef(null);
+
   function handleToolClick(tool) {
     if (tool.mode === 'draw') {
-      // Toggle: clicking active draw tool goes back to select
       onSelectTool(activeTool === tool.type ? 'select' : tool.type);
     } else {
-      // Instant-add: add element and switch back to select mode
       onSelectTool('select');
       onAddElement(tool.type);
+    }
+  }
+
+  function handleFileChange(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (file) {
+      onSelectTool('select');
+      onImportImage(file);
     }
   }
 
@@ -44,11 +66,11 @@ function Toolbar({ activeTool, onSelectTool, onAddElement, onDeleteSelected, has
   }
 
   return (
-    <aside className="w-16 bg-white border-r border-slate-200 py-3 flex flex-col items-center justify-between shrink-0">
+    <aside className="w-16 bg-white border-r border-slate-200 py-3 flex flex-col items-center justify-between shrink-0 overflow-y-auto">
       <div className="flex flex-col items-center gap-1">
-
-        {/* Select mode button */}
-        <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-1">Tools</span>
+        <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+          Tools
+        </span>
         <button
           type="button"
           onClick={() => onSelectTool('select')}
@@ -59,7 +81,6 @@ function Toolbar({ activeTool, onSelectTool, onAddElement, onDeleteSelected, has
           <span className="text-[9px] font-medium">Select</span>
         </button>
 
-        {/* Drawing tools: Pencil, Line */}
         <div className="w-full border-t border-slate-100 my-1" />
         {DRAW_TOOLS.map((tool) => {
           const Icon = tool.icon;
@@ -78,9 +99,10 @@ function Toolbar({ activeTool, onSelectTool, onAddElement, onDeleteSelected, has
           );
         })}
 
-        {/* Shape add tools */}
         <div className="w-full border-t border-slate-100 my-1" />
-        <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">Shapes</span>
+        <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
+          Shapes
+        </span>
         {SHAPE_TOOLS.map((tool) => {
           const Icon = tool.icon;
           return (
@@ -96,10 +118,28 @@ function Toolbar({ activeTool, onSelectTool, onAddElement, onDeleteSelected, has
             </button>
           );
         })}
+
+        {/* Import Image */}
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          title="Import Image (PNG, JPG, WebP, SVG)"
+          className={buttonClass(false)}
+        >
+          <ImagePlus className="w-4 h-4" />
+          <span className="text-[9px] font-medium">Image</span>
+        </button>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          onChange={handleFileChange}
+          className="hidden"
+        />
       </div>
 
       {/* Delete */}
-      <div className="flex flex-col items-center gap-2 pt-2 border-t border-slate-100 w-full">
+      <div className="flex flex-col items-center gap-2 pt-2 border-t border-slate-100 w-full mt-2">
         <button
           type="button"
           onClick={onDeleteSelected}

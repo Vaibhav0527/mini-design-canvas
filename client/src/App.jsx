@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import Header from './components/Header.jsx';
 import Toolbar from './components/Toolbar.jsx';
-import CanvasWorkspace from './components/CanvasWorkspace.jsx';
+import CanvasWorkspace, { STAGE_HEIGHT, STAGE_WIDTH } from './components/CanvasWorkspace.jsx';
 import PropertiesPanel from './components/PropertiesPanel.jsx';
 import NewCanvasModal from './components/NewCanvasModal.jsx';
 import SavedCanvasesModal from './components/SavedCanvasesModal.jsx';
 import { createDefaultElement } from './utils/elementFactory.js';
 import { detectShape } from './utils/detectShape.js';
+import { readImageFile } from './utils/imageHelper.js';
 import { useCanvasHistory } from './hooks/useCanvasHistory.js';
 import {
   createCanvas,
@@ -35,9 +36,10 @@ function App() {
     resetHistory,
   } = useCanvasHistory([]);
 
-  // Modal states
+  // Modal & API states
   const [isSaving, setIsSaving] = useState(false);
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
+  const [newModalError, setNewModalError] = useState('');
   const [isListModalOpen, setIsListModalOpen] = useState(false);
   const [savedCanvases, setSavedCanvases] = useState([]);
   const [isLoadingList, setIsLoadingList] = useState(false);
@@ -55,7 +57,7 @@ function App() {
 
   useEffect(() => {
     if (!statusMessage) return;
-    const timer = setTimeout(() => setStatusMessage(null), 3500);
+    const timer = setTimeout(() => setStatusMessage(null), 4000);
     return () => clearTimeout(timer);
   }, [statusMessage]);
 
@@ -66,7 +68,6 @@ function App() {
 
   function handleSelectTool(tool) {
     setActiveTool(tool);
-    // Switching to a draw tool clears selection
     if (tool === 'pencil' || tool === 'line') {
       setSelectedId(null);
     }
@@ -77,6 +78,39 @@ function App() {
     commitElements((prev) => [...prev, newElement]);
     setSelectedId(newElement.id);
     setHasUnsavedChanges(true);
+  }
+
+  async function handleImportImage(file) {
+    try {
+      const { src, width, height } = await readImageFile(file);
+      const id = `el_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const offset = (elements.length % 6) * 16;
+      const x = Math.max(20, Math.round((STAGE_WIDTH - width) / 2) + offset);
+      const y = Math.max(20, Math.round((STAGE_HEIGHT - height) / 2) + offset);
+
+      const newImage = {
+        id,
+        type: 'image',
+        x,
+        y,
+        width,
+        height,
+        src,
+        rotation: 0,
+        cornerRadius: 0,
+        stroke: '',
+        strokeWidth: 0,
+        opacity: 1,
+      };
+
+      commitElements((prev) => [...prev, newImage]);
+      setSelectedId(newImage.id);
+      setActiveTool('select');
+      setHasUnsavedChanges(true);
+      showStatus('Image added to canvas');
+    } catch (err) {
+      showStatus(err.message || 'Could not import image', 'error');
+    }
   }
 
   function handleUpdateElement(id, updates) {
@@ -115,18 +149,12 @@ function App() {
     setHasUnsavedChanges(true);
   }
 
-  /**
-   * Called by CanvasWorkspace when a pencil/line stroke finishes.
-   * For pencil: runs shape detection and converts to geometric shape if confident enough.
-   * For line: adds straight line element.
-   */
   function handleFinishDraw({ points, originX, originY }) {
     const id = `el_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     const fillColors = ['#3b82f6', '#8b5cf6', '#10b981', '#f59e0b', '#ef4444', '#ec4899'];
     const fill = fillColors[elements.length % fillColors.length];
 
     if (activeTool === 'line') {
-      // Simple straight line element
       const newEl = {
         id,
         type: 'line',
@@ -145,15 +173,10 @@ function App() {
       return;
     }
 
-    // Pencil: try to detect a shape from drawn points
-    // Reconstruct absolute points for detection
-    const absPoints = points.map((v, i) =>
-      i % 2 === 0 ? v + originX : v + originY
-    );
+    const absPoints = points.map((v, i) => (i % 2 === 0 ? v + originX : v + originY));
     const detected = detectShape(absPoints);
 
     if (detected) {
-      // Replace freehand with clean geometric shape
       let newEl;
       if (detected.type === 'circle') {
         newEl = {
@@ -187,9 +210,8 @@ function App() {
       }
       commitElements((prev) => [...prev, newEl]);
       setSelectedId(newEl.id);
-      showStatus(`✨ ${detected.type.charAt(0).toUpperCase() + detected.type.slice(1)} detected & converted!`);
+      showStatus(`${detected.type.charAt(0).toUpperCase() + detected.type.slice(1)} detected & converted`);
     } else {
-      // No clean shape detected — keep as freehand pencil path
       const newEl = {
         id,
         type: 'pencil',
@@ -226,13 +248,35 @@ function App() {
     });
   }
 
+  const importImageRef = useRef(handleImportImage);
+  importImageRef.current = handleImportImage;
+
+  // Clipboard image paste (Ctrl+V)
+  useEffect(() => {
+    function handlePaste(e) {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) {
+            e.preventDefault();
+            importImageRef.current(file);
+            break;
+          }
+        }
+      }
+    }
+    window.addEventListener('paste', handlePaste);
+    return () => window.removeEventListener('paste', handlePaste);
+  }, []);
+
   // Keyboard shortcuts
   useEffect(() => {
     function handleKeyDown(e) {
       const tagName = e.target.tagName;
       if (tagName === 'INPUT' || tagName === 'TEXTAREA') return;
 
-      // Tool shortcuts
       if (!e.ctrlKey && !e.metaKey) {
         if (e.key.toLowerCase() === 'v') { handleSelectTool('select'); return; }
         if (e.key.toLowerCase() === 'p') { handleSelectTool('pencil'); return; }
@@ -262,6 +306,13 @@ function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [selectedId, undo, redo, commitElements]);
 
+  function formatApiError(err) {
+    if (err.message === 'Failed to fetch') {
+      return 'Cannot reach backend server (http://localhost:5000). Start server with "cd server && npm run dev".';
+    }
+    return err.message;
+  }
+
   async function loadSavedCanvases() {
     setIsLoadingList(true);
     setListError('');
@@ -269,7 +320,7 @@ function App() {
       const list = await fetchCanvases();
       setSavedCanvases(list);
     } catch (err) {
-      setListError(err.message);
+      setListError(formatApiError(err));
     } finally {
       setIsLoadingList(false);
     }
@@ -291,9 +342,9 @@ function App() {
       setCanvasName(saved.name);
       resetHistory(saved.elements || []);
       setHasUnsavedChanges(false);
-      showStatus(`Saved "${saved.name}"`);
+      showStatus(`Saved "${saved.name}" to MongoDB`);
     } catch (err) {
-      showStatus(err.message, 'error');
+      showStatus(formatApiError(err), 'error');
     } finally {
       setIsSaving(false);
     }
@@ -301,6 +352,7 @@ function App() {
 
   async function handleCreateNewCanvas(name, onSuccess) {
     setIsSaving(true);
+    setNewModalError('');
     try {
       const created = await createCanvas({ name, elements: [] });
       setCanvasId(created._id);
@@ -312,7 +364,15 @@ function App() {
       onSuccess();
       showStatus(`Created "${created.name}"`);
     } catch (err) {
-      showStatus(err.message, 'error');
+      // Fall back to opening a clean local canvas so design work is never blocked
+      setCanvasId(null);
+      setCanvasName(name);
+      resetHistory([]);
+      setSelectedId(null);
+      setHasUnsavedChanges(true);
+      setIsNewModalOpen(false);
+      onSuccess();
+      showStatus(`Created "${name}" locally (${formatApiError(err)})`, 'error');
     } finally {
       setIsSaving(false);
     }
@@ -331,7 +391,7 @@ function App() {
       setIsListModalOpen(false);
       showStatus(`Opened "${loaded.name}"`);
     } catch (err) {
-      setListError(err.message);
+      setListError(formatApiError(err));
     } finally {
       setIsLoadingList(false);
     }
@@ -350,7 +410,7 @@ function App() {
       }
       showStatus('Canvas deleted');
     } catch (err) {
-      setListError(err.message);
+      setListError(formatApiError(err));
     }
   }
 
@@ -359,7 +419,10 @@ function App() {
       <Header
         canvasName={canvasName}
         onCanvasNameChange={handleNameChange}
-        onNewCanvas={() => setIsNewModalOpen(true)}
+        onNewCanvas={() => {
+          setNewModalError('');
+          setIsNewModalOpen(true);
+        }}
         onSaveCanvas={handleSaveCanvas}
         onToggleSavedList={handleOpenSavedList}
         onExportPng={handleExportPng}
@@ -376,6 +439,7 @@ function App() {
           activeTool={activeTool}
           onSelectTool={handleSelectTool}
           onAddElement={handleAddElement}
+          onImportImage={handleImportImage}
           onDeleteSelected={handleDeleteSelected}
           hasSelection={Boolean(selectedElement)}
         />
@@ -386,6 +450,7 @@ function App() {
           onSelectElement={setSelectedId}
           onUpdateElement={handleUpdateElement}
           onFinishDraw={handleFinishDraw}
+          onImportImage={handleImportImage}
           activeTool={activeTool}
           stageRef={stageRef}
         />
@@ -401,7 +466,7 @@ function App() {
 
         {statusMessage && (
           <div
-            className={`fixed bottom-4 right-4 z-40 px-3.5 py-2 rounded-md border shadow-sm text-xs font-medium ${
+            className={`fixed bottom-4 right-4 z-[60] max-w-sm px-3.5 py-2 rounded-md border shadow-sm text-xs font-medium ${
               statusMessage.type === 'error'
                 ? 'bg-red-50 border-red-200 text-red-700'
                 : 'bg-white border-slate-200 text-slate-800'
@@ -415,6 +480,7 @@ function App() {
       <NewCanvasModal
         isOpen={isNewModalOpen}
         isSubmitting={isSaving}
+        error={newModalError}
         onClose={() => setIsNewModalOpen(false)}
         onCreate={handleCreateNewCanvas}
       />

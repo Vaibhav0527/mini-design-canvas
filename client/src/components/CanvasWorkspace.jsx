@@ -6,19 +6,15 @@ import CanvasShape from './CanvasShape.jsx';
 export const STAGE_WIDTH = 820;
 export const STAGE_HEIGHT = 520;
 
-// Cursor style per tool
 const TOOL_CURSOR = {
-  select:   'default',
-  pencil:   'crosshair',
-  line:     'crosshair',
+  select: 'default',
+  pencil: 'crosshair',
+  line: 'crosshair',
 };
 
 /**
- * Central Konva artboard.
- *
- * New props:
- *  - activeTool: 'select' | 'pencil' | 'line'
- *  - onFinishDraw(element): called when user finishes drawing a pencil/line stroke
+ * Central React Konva artboard supporting selection, drag, resize, rotate, zoom,
+ * freehand drawing, and drag-and-drop image import.
  */
 function CanvasWorkspace({
   elements,
@@ -26,12 +22,13 @@ function CanvasWorkspace({
   onSelectElement,
   onUpdateElement,
   onFinishDraw,
+  onImportImage,
   activeTool,
   stageRef,
 }) {
   const [zoom, setZoom] = useState(1);
+  const [isDragOver, setIsDragOver] = useState(false);
 
-  // --- Transformer fix: useLayoutEffect ensures refs are fresh after render ---
   const transformerRef = useRef(null);
   const shapeRefs = useRef({});
 
@@ -44,10 +41,7 @@ function CanvasWorkspace({
     const tr = transformerRef.current;
     if (!tr) return;
     const node = selectedId ? shapeRefs.current[selectedId] : null;
-    // Only attach if it's not a pencil/line (Lines can't be transformed easily)
-    const el = elements.find((e) => e.id === selectedId);
-    const isDrawing = el && (el.type === 'pencil' || el.type === 'line');
-    if (node && !isDrawing) {
+    if (node) {
       tr.nodes([node]);
     } else {
       tr.nodes([]);
@@ -55,46 +49,44 @@ function CanvasWorkspace({
     tr.getLayer()?.batchDraw();
   }, [selectedId, elements]);
 
-  // --- Drawing state (pencil / line) ---
-  const isDrawingRef   = useRef(false);
-  const drawPointsRef  = useRef([]);
-  const [previewPoints, setPreviewPoints] = useState(null); // live preview
+  // Drawing state (pencil / line)
+  const isDrawingRef = useRef(false);
+  const drawPointsRef = useRef([]);
+  const [previewPoints, setPreviewPoints] = useState(null);
 
-  function getStagePos(e) {
+  // Konva's getPointerPosition() already accounts for CSS scale transforms
+  function getStagePos() {
     const stage = stageRef.current;
     if (!stage) return { x: 0, y: 0 };
     const pos = stage.getPointerPosition();
-    return { x: Math.round(pos.x / zoom), y: Math.round(pos.y / zoom) };
+    if (!pos) return { x: 0, y: 0 };
+    return { x: Math.round(pos.x), y: Math.round(pos.y) };
   }
 
   function handleMouseDown(e) {
     const isDrawTool = activeTool === 'pencil' || activeTool === 'line';
 
     if (!isDrawTool) {
-      // Select mode: deselect on empty click
       const clickedEmpty =
         e.target === e.target.getStage() || e.target.name() === 'artboard-bg';
       if (clickedEmpty) onSelectElement(null);
       return;
     }
 
-    // Start drawing
-    const { x, y } = getStagePos(e);
+    const { x, y } = getStagePos();
     isDrawingRef.current = true;
     drawPointsRef.current = [x, y];
-    setPreviewPoints([x, y, x, y]); // need at least 2 points for Line
+    setPreviewPoints([x, y, x, y]);
   }
 
-  function handleMouseMove(e) {
+  function handleMouseMove() {
     if (!isDrawingRef.current) return;
-    const { x, y } = getStagePos(e);
+    const { x, y } = getStagePos();
 
     if (activeTool === 'pencil') {
-      // Append point to freehand path
       drawPointsRef.current = [...drawPointsRef.current, x, y];
       setPreviewPoints([...drawPointsRef.current]);
     } else if (activeTool === 'line') {
-      // Straight line: only update end point
       const [sx, sy] = drawPointsRef.current;
       setPreviewPoints([sx, sy, x, y]);
     }
@@ -105,12 +97,12 @@ function CanvasWorkspace({
     isDrawingRef.current = false;
     setPreviewPoints(null);
 
-    const pts = activeTool === 'line'
-      ? previewPoints || drawPointsRef.current
-      : drawPointsRef.current;
+    const pts =
+      activeTool === 'line'
+        ? previewPoints || drawPointsRef.current
+        : drawPointsRef.current;
 
     if (pts && pts.length >= 4) {
-      // Convert to relative coords (origin = first point)
       const ox = pts[0];
       const oy = pts[1];
       const relPts = pts.map((v, i) => Math.round(i % 2 === 0 ? v - ox : v - oy));
@@ -124,16 +116,41 @@ function CanvasWorkspace({
     drawPointsRef.current = [];
   }
 
+  function handleDragOver(e) {
+    if (e.dataTransfer?.types?.includes('Files')) {
+      e.preventDefault();
+      setIsDragOver(true);
+    }
+  }
+
+  function handleDragLeave() {
+    setIsDragOver(false);
+  }
+
+  function handleDrop(e) {
+    e.preventDefault();
+    setIsDragOver(false);
+    const file = e.dataTransfer?.files?.[0];
+    if (file && file.type.startsWith('image/')) {
+      onImportImage(file);
+    }
+  }
+
   const cursor = TOOL_CURSOR[activeTool] || 'default';
 
   return (
     <main
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
       className="flex-1 canvas-dot-grid overflow-auto flex items-center justify-center p-6 relative"
       style={{ cursor }}
     >
       <div
         style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }}
-        className="bg-white border border-slate-200 shadow-sm rounded-sm shrink-0 transition-transform duration-150"
+        className={`bg-white border shadow-sm rounded-sm shrink-0 transition-all duration-150 ${
+          isDragOver ? 'border-blue-500 ring-2 ring-blue-300' : 'border-slate-200'
+        }`}
       >
         <Stage
           ref={stageRef}
@@ -146,11 +163,11 @@ function CanvasWorkspace({
           onTouchMove={handleMouseMove}
           onTouchEnd={handleMouseUp}
         >
-          {/* Layer 1: Artboard background + persisted elements */}
           <Layer>
             <Rect
               name="artboard-bg"
-              x={0} y={0}
+              x={0}
+              y={0}
               width={STAGE_WIDTH}
               height={STAGE_HEIGHT}
               fill="#ffffff"
@@ -166,7 +183,6 @@ function CanvasWorkspace({
               />
             ))}
 
-            {/* Transformer: handles resize and rotate for selected shape */}
             <Transformer
               ref={transformerRef}
               rotateEnabled={true}
@@ -177,15 +193,23 @@ function CanvasWorkspace({
               anchorCornerRadius={2}
               padding={2}
               keepRatio={false}
+              enabledAnchors={[
+                'top-left',
+                'top-center',
+                'top-right',
+                'middle-right',
+                'middle-left',
+                'bottom-left',
+                'bottom-center',
+                'bottom-right',
+              ]}
               boundBoxFunc={(oldBox, newBox) => {
-                // Prevent collapsing below 10px
                 if (newBox.width < 10 || newBox.height < 10) return oldBox;
                 return newBox;
               }}
             />
           </Layer>
 
-          {/* Layer 2: Live preview line while drawing — no interaction needed */}
           <Layer listening={false}>
             {previewPoints && (
               <Line
@@ -202,7 +226,7 @@ function CanvasWorkspace({
         </Stage>
       </div>
 
-      {/* Zoom control pill — bottom left */}
+      {/* Zoom control pill */}
       <div className="fixed bottom-4 left-20 z-30 inline-flex items-center bg-white border border-slate-200 rounded-md shadow-sm text-xs font-medium text-slate-700">
         <button
           type="button"
@@ -232,10 +256,10 @@ function CanvasWorkspace({
 
       {/* Active tool hint */}
       {(activeTool === 'pencil' || activeTool === 'line') && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 px-3 py-1.5 bg-slate-900/80 text-white text-xs rounded-full font-medium pointer-events-none select-none">
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 px-3 py-1.5 bg-slate-900/85 text-white text-xs rounded-full font-medium pointer-events-none select-none">
           {activeTool === 'pencil'
-            ? '✏️ Pencil — draw freely, closed shapes auto-detected'
-            : '📏 Line — click & drag to draw a straight line'}
+            ? 'Pencil mode — draw freely; closed shapes auto-detect'
+            : 'Line mode — click & drag to draw a straight line'}
         </div>
       )}
     </main>

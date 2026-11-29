@@ -1,4 +1,4 @@
-const ALLOWED_TYPES = ['rect', 'circle', 'text', 'star', 'triangle', 'pencil', 'line'];
+const ALLOWED_TYPES = ['rect', 'circle', 'text', 'star', 'triangle', 'pencil', 'line', 'image'];
 
 function isFiniteNumber(value) {
   return typeof value === 'number' && Number.isFinite(value);
@@ -63,6 +63,9 @@ export function validateCanvasPayload(body, { isUpdate = false } = {}) {
       }
       if (el.fontSize !== undefined && (!isFiniteNumber(el.fontSize) || el.fontSize < 8 || el.fontSize > 200)) {
         return { error: `Element "${el.id}" fontSize must be between 8 and 200` };
+      }
+      if (el.type === 'image' && (typeof el.src !== 'string' || el.src.trim().length === 0)) {
+        return { error: `Image element "${el.id}" must have a valid src` };
       }
     }
 

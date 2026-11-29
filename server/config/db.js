@@ -10,8 +10,19 @@ async function connectDB() {
     throw new Error('MONGODB_URI is missing in server/.env');
   }
 
-  const connection = await mongoose.connect(mongoUri);
-  console.log(`MongoDB connected: ${connection.connection.host}`);
+  try {
+    const connection = await mongoose.connect(mongoUri, {
+      serverSelectionTimeoutMS: 8000,
+    });
+    console.log(`MongoDB connected: ${connection.connection.host}`);
+  } catch (error) {
+    if (error.message.includes('whitelist') || error.message.includes('Could not connect to any servers')) {
+      console.error(
+        'MongoDB Atlas connection blocked. Check Network Access IP Whitelist in MongoDB Atlas (add current IP or 0.0.0.0/0).'
+      );
+    }
+    throw error;
+  }
 }
 
 export default connectDB;

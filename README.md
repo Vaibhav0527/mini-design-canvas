@@ -10,13 +10,13 @@ Users can create, select, drag, resize, rotate, customize, save, reopen, and exp
 
 ### Core Features
 - **Interactive 2D Canvas Editor (React Konva)**
-  - Add **Rectangle**, **Circle**, and **Text** elements
+  - Add **Rectangle**, **Circle**, **Triangle**, **Star**, **Text**, **Line**, **Freehand Pencil** (with automatic circle/rectangle/triangle shape detection), and **Image Import** (toolbar upload, drag-and-drop onto artboard, or `Ctrl+V` clipboard paste)
   - Click an element to select it with a `Transformer` bounding box
-  - Drag to reposition, drag handles to resize and rotate
+  - Drag to reposition, drag edge or corner handles to resize smoothly and rotate
   - Click empty artboard area to deselect
   - Delete selected elements via toolbar button or `Delete` / `Backspace` key
 - **Live Two-Way Properties Panel**
-  - Edit `X`, `Y`, `Width`, `Height` (rectangle), `Radius` (circle), `Font Size` & `Text` (text), `Rotation`, and `Fill Color`
+  - Edit `X`, `Y`, `Width`, `Height`, `Radius`, `Corner Radius`, `Rotation`, `Opacity`, `Fill Color` (24-color palette + custom picker), `Stroke` color & width, `Text` content, `Font Family`, `Font Style`, `Text Align`, and `Font Size`
   - Changes in the panel update the canvas immediately, and canvas interactions immediately update the panel
 - **Canvas Management (MongoDB Atlas Persistence)**
   - Create named canvases, list saved canvases, open existing canvases, update/save changes, and delete canvases
@@ -95,6 +95,8 @@ Start the backend server:
 ```bash
 npm run dev
 ```
+
+> **MongoDB Atlas Note:** Make sure your current IP address (or `0.0.0.0/0` for development) is added under **Network Access -> IP Access List** in your MongoDB Atlas dashboard, otherwise Atlas will block database connections.
 
 ### 3. Configure and start the Frontend (`client/`)
 Open a new terminal:

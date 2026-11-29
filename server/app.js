@@ -13,8 +13,8 @@ app.use(
   })
 );
 
-// Parse incoming JSON request bodies
-app.use(express.json({ limit: '2mb' }));
+// Parse incoming JSON request bodies (15mb limit to support imported images)
+app.use(express.json({ limit: '15mb' }));
 
 // Health check endpoint to verify server and database status
 app.get('/api/health', (req, res) => {

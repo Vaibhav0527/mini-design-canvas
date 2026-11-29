@@ -1,16 +1,11 @@
 import { useEffect, useState } from 'react';
 import { AlignLeft, AlignCenter, AlignRight, SlidersHorizontal, ArrowUp, ArrowDown } from 'lucide-react';
 
-// --- Constants -----------------------------------------------------------
-
 const PRESET_COLORS = [
-  // Row 1: Brights
   '#ef4444', '#f97316', '#f59e0b', '#eab308',
   '#84cc16', '#22c55e', '#10b981', '#14b8a6',
-  // Row 2: Blues / Purples
   '#06b6d4', '#3b82f6', '#6366f1', '#8b5cf6',
   '#a855f7', '#ec4899', '#f43f5e', '#64748b',
-  // Row 3: Darks / Neutrals / Pastels
   '#0f172a', '#1e293b', '#475569', '#94a3b8',
   '#e2e8f0', '#fef9c3', '#fce7f3', '#ede9fe',
 ];
@@ -30,10 +25,10 @@ const FONT_STYLES = [
 
 const OPACITY_STEPS = [100, 90, 75, 60, 50, 35, 20, 10];
 
-// --- Shared input components -------------------------------------------
-
 function NumberField({ label, value, min, max, step = 1, onChange }) {
-  const [draft, setDraft] = useState(String(Math.round((value ?? 0) * (step < 1 ? 100 : 1)) / (step < 1 ? 100 : 1)));
+  const [draft, setDraft] = useState(
+    String(Math.round((value ?? 0) * (step < 1 ? 100 : 1)) / (step < 1 ? 100 : 1))
+  );
 
   useEffect(() => {
     setDraft(String(value ?? 0));
@@ -41,7 +36,10 @@ function NumberField({ label, value, min, max, step = 1, onChange }) {
 
   function commit(raw) {
     const parsed = parseFloat(raw);
-    if (!Number.isFinite(parsed)) { setDraft(String(value ?? 0)); return; }
+    if (!Number.isFinite(parsed)) {
+      setDraft(String(value ?? 0));
+      return;
+    }
     let clamped = parsed;
     if (min !== undefined) clamped = Math.max(min, clamped);
     if (max !== undefined) clamped = Math.min(max, clamped);
@@ -51,11 +49,15 @@ function NumberField({ label, value, min, max, step = 1, onChange }) {
 
   return (
     <label className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-md px-2.5 py-1.5 focus-within:border-blue-500 focus-within:bg-white transition-colors cursor-text">
-      <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide select-none shrink-0 mr-2">{label}</span>
+      <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide select-none shrink-0 mr-2">
+        {label}
+      </span>
       <input
         type="number"
         value={draft}
-        min={min} max={max} step={step}
+        min={min}
+        max={max}
+        step={step}
         onChange={(e) => {
           setDraft(e.target.value);
           const p = parseFloat(e.target.value);
@@ -72,15 +74,14 @@ function NumberField({ label, value, min, max, step = 1, onChange }) {
 
 function SectionTitle({ children }) {
   return (
-    <h3 className="text-[10px] font-bold uppercase tracking-widest text-slate-400 pt-1">{children}</h3>
+    <h3 className="text-[10px] font-bold uppercase tracking-widest text-slate-400 pt-1">
+      {children}
+    </h3>
   );
 }
 
-// --- Main component -----------------------------------------------------
-
 /**
  * Right-hand inspector panel with live two-way property editing.
- * Features: color palette, font family/style/align, stroke, opacity, corner radius, layer controls.
  */
 function PropertiesPanel({
   selectedElement,
@@ -115,10 +116,11 @@ function PropertiesPanel({
   }
 
   const el = selectedElement;
+  const supportsFill = el.type !== 'image' && el.type !== 'pencil' && el.type !== 'line';
+  const supportsDimensions = el.type !== 'pencil' && el.type !== 'line';
 
   return (
     <aside className="w-72 bg-white border-l border-slate-200 overflow-y-auto shrink-0 flex flex-col">
-      {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 sticky top-0 bg-white z-10">
         <div className="flex items-center gap-2">
           <SlidersHorizontal className="w-4 h-4 text-slate-500" />
@@ -130,7 +132,6 @@ function PropertiesPanel({
       </div>
 
       <div className="p-4 space-y-5 flex-1">
-
         {/* Position */}
         <section className="space-y-2">
           <SectionTitle>Position</SectionTitle>
@@ -141,40 +142,36 @@ function PropertiesPanel({
         </section>
 
         {/* Dimensions */}
-        <section className="space-y-2">
-          <SectionTitle>Size</SectionTitle>
+        {supportsDimensions && (
+          <section className="space-y-2">
+            <SectionTitle>Size</SectionTitle>
 
-          {el.type === 'rect' && (
-            <div className="grid grid-cols-2 gap-2">
-              <NumberField label="W" value={el.width} min={1} onChange={(v) => set('width', v)} />
-              <NumberField label="H" value={el.height} min={1} onChange={(v) => set('height', v)} />
-            </div>
-          )}
-          {el.type === 'circle' && (
-            <NumberField label="Radius" value={el.radius} min={1} onChange={(v) => set('radius', v)} />
-          )}
-          {el.type === 'star' && (
-            <div className="grid grid-cols-2 gap-2">
-              <NumberField label="Outer R" value={el.outerRadius || 60} min={10} onChange={(v) => set('outerRadius', v)} />
-              <NumberField label="Inner R" value={el.innerRadius || 30} min={5} onChange={(v) => set('innerRadius', v)} />
-            </div>
-          )}
-          {el.type === 'triangle' && (
-            <div className="grid grid-cols-2 gap-2">
-              <NumberField label="W" value={el.width || 120} min={10} onChange={(v) => set('width', v)} />
-              <NumberField label="H" value={el.height || 100} min={10} onChange={(v) => set('height', v)} />
-            </div>
-          )}
-          {el.type === 'text' && (
-            <div className="grid grid-cols-2 gap-2">
-              <NumberField label="Width" value={el.width || 200} min={20} onChange={(v) => set('width', v)} />
-              <NumberField label="Size" value={el.fontSize || 24} min={8} max={200} onChange={(v) => set('fontSize', v)} />
-            </div>
-          )}
-        </section>
+            {(el.type === 'rect' || el.type === 'triangle' || el.type === 'image') && (
+              <div className="grid grid-cols-2 gap-2">
+                <NumberField label="W" value={el.width || 120} min={10} onChange={(v) => set('width', v)} />
+                <NumberField label="H" value={el.height || 100} min={10} onChange={(v) => set('height', v)} />
+              </div>
+            )}
+            {el.type === 'circle' && (
+              <NumberField label="Radius" value={el.radius || 50} min={10} onChange={(v) => set('radius', v)} />
+            )}
+            {el.type === 'star' && (
+              <div className="grid grid-cols-2 gap-2">
+                <NumberField label="Outer R" value={el.outerRadius || 60} min={15} onChange={(v) => set('outerRadius', v)} />
+                <NumberField label="Inner R" value={el.innerRadius || 30} min={5} onChange={(v) => set('innerRadius', v)} />
+              </div>
+            )}
+            {el.type === 'text' && (
+              <div className="grid grid-cols-2 gap-2">
+                <NumberField label="Width" value={el.width || 200} min={20} onChange={(v) => set('width', v)} />
+                <NumberField label="Size" value={el.fontSize || 24} min={8} max={200} onChange={(v) => set('fontSize', v)} />
+              </div>
+            )}
+          </section>
+        )}
 
-        {/* Rect corner radius */}
-        {el.type === 'rect' && (
+        {/* Corner Radius for Rect & Image */}
+        {(el.type === 'rect' || el.type === 'image') && (
           <section className="space-y-2">
             <SectionTitle>Corner Radius</SectionTitle>
             <NumberField label="Radius" value={el.cornerRadius || 0} min={0} max={500} onChange={(v) => set('cornerRadius', v)} />
@@ -201,7 +198,9 @@ function PropertiesPanel({
           <div className="flex items-center gap-2">
             <input
               type="range"
-              min={0} max={1} step={0.01}
+              min={0}
+              max={1}
+              step={0.01}
               value={el.opacity !== undefined ? el.opacity : 1}
               onChange={(e) => set('opacity', parseFloat(e.target.value))}
               className="flex-1 h-1.5 accent-blue-600 cursor-pointer"
@@ -229,50 +228,51 @@ function PropertiesPanel({
         </section>
 
         {/* Fill Color */}
-        <section className="space-y-2">
-          <SectionTitle>Fill Color</SectionTitle>
-          <div className="flex items-center gap-2">
-            <input
-              type="color"
-              value={el.fill || '#2563eb'}
-              onChange={(e) => set('fill', e.target.value)}
-              aria-label="Fill color"
-              className="w-9 h-8 p-0.5 rounded border border-slate-200 bg-white cursor-pointer"
-            />
-            <input
-              type="text"
-              value={el.fill || '#2563eb'}
-              onChange={(e) => set('fill', e.target.value)}
-              maxLength={7}
-              aria-label="Fill hex value"
-              className="flex-1 text-xs font-mono text-slate-800 bg-slate-50 border border-slate-200 rounded-md px-2.5 py-1.5 outline-none focus:border-blue-500 focus:bg-white"
-            />
-            <button
-              type="button"
-              title="Remove fill (transparent)"
-              onClick={() => set('fill', '')}
-              className="text-[10px] px-1.5 py-1 rounded border border-slate-200 text-slate-500 hover:bg-slate-100 shrink-0"
-            >
-              None
-            </button>
-          </div>
-
-          {/* Extended color palette */}
-          <div className="grid grid-cols-8 gap-1 pt-1">
-            {PRESET_COLORS.map((color) => (
-              <button
-                key={color}
-                type="button"
-                onClick={() => set('fill', color)}
-                title={color}
-                style={{ backgroundColor: color }}
-                className={`w-6 h-6 rounded border-2 transition-transform hover:scale-110 hover:shadow-sm ${
-                  el.fill === color ? 'border-slate-900 ring-1 ring-offset-1 ring-slate-500' : 'border-white shadow-sm'
-                }`}
+        {supportsFill && (
+          <section className="space-y-2">
+            <SectionTitle>Fill Color</SectionTitle>
+            <div className="flex items-center gap-2">
+              <input
+                type="color"
+                value={el.fill || '#2563eb'}
+                onChange={(e) => set('fill', e.target.value)}
+                aria-label="Fill color"
+                className="w-9 h-8 p-0.5 rounded border border-slate-200 bg-white cursor-pointer"
               />
-            ))}
-          </div>
-        </section>
+              <input
+                type="text"
+                value={el.fill || '#2563eb'}
+                onChange={(e) => set('fill', e.target.value)}
+                maxLength={7}
+                aria-label="Fill hex value"
+                className="flex-1 text-xs font-mono text-slate-800 bg-slate-50 border border-slate-200 rounded-md px-2.5 py-1.5 outline-none focus:border-blue-500 focus:bg-white"
+              />
+              <button
+                type="button"
+                title="Remove fill (transparent)"
+                onClick={() => set('fill', '')}
+                className="text-[10px] px-1.5 py-1 rounded border border-slate-200 text-slate-500 hover:bg-slate-100 shrink-0"
+              >
+                None
+              </button>
+            </div>
+
+            <div className="grid grid-cols-8 gap-1 pt-1">
+              {PRESET_COLORS.map((color) => (
+                <button
+                  key={color}
+                  type="button"
+                  onClick={() => set('fill', color)}
+                  title={color}
+                  style={{ backgroundColor: color }}
+                  className={`w-6 h-6 rounded border-2 transition-transform hover:scale-110 hover:shadow-sm ${
+                    el.fill === color ? 'border-slate-900 ring-1 ring-offset-1 ring-slate-500' : 'border-white shadow-sm'
+                  }`}
+                />
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* Stroke */}
         <section className="space-y-2">
@@ -298,7 +298,7 @@ function PropertiesPanel({
           <NumberField label="Width" value={el.strokeWidth || 0} min={0} max={30} onChange={(v) => set('strokeWidth', v)} />
         </section>
 
-        {/* Text-specific: Font Family, Style, Align */}
+        {/* Text-specific controls */}
         {el.type === 'text' && (
           <>
             <section className="space-y-2">
@@ -405,7 +405,6 @@ function PropertiesPanel({
             </button>
           </div>
         </section>
-
       </div>
     </aside>
   );

@@ -3,56 +3,62 @@ import { useCallback, useState } from 'react';
 const MAX_HISTORY = 30;
 
 /**
- * Manages canvas elements state with an Undo/Redo stack.
+ * Manages canvas elements state with a pure StrictMode-safe Undo/Redo stack.
  */
 export function useCanvasHistory(initialElements = []) {
-  const [elements, setElements] = useState(initialElements);
-  const [past, setPast] = useState([]);
-  const [future, setFuture] = useState([]);
+  const [history, setHistory] = useState({
+    past: [],
+    present: initialElements,
+    future: [],
+  });
 
   const commitElements = useCallback((updater) => {
-    setElements((current) => {
-      const next = typeof updater === 'function' ? updater(current) : updater;
-      setPast((prevPast) => [...prevPast.slice(-(MAX_HISTORY - 1)), current]);
-      setFuture([]);
-      return next;
+    setHistory((prev) => {
+      const next = typeof updater === 'function' ? updater(prev.present) : updater;
+      return {
+        past: [...prev.past.slice(-(MAX_HISTORY - 1)), prev.present],
+        present: next,
+        future: [],
+      };
     });
   }, []);
 
   const undo = useCallback(() => {
-    setPast((prevPast) => {
-      if (prevPast.length === 0) return prevPast;
-      const previous = prevPast[prevPast.length - 1];
-      setElements((current) => {
-        setFuture((prevFuture) => [current, ...prevFuture]);
-        return previous;
-      });
-      return prevPast.slice(0, -1);
+    setHistory((prev) => {
+      if (prev.past.length === 0) return prev;
+      const previous = prev.past[prev.past.length - 1];
+      return {
+        past: prev.past.slice(0, -1),
+        present: previous,
+        future: [prev.present, ...prev.future],
+      };
     });
   }, []);
 
   const redo = useCallback(() => {
-    setFuture((prevFuture) => {
-      if (prevFuture.length === 0) return prevFuture;
-      const next = prevFuture[0];
-      setElements((current) => {
-        setPast((prevPast) => [...prevPast, current]);
-        return next;
-      });
-      return prevFuture.slice(1);
+    setHistory((prev) => {
+      if (prev.future.length === 0) return prev;
+      const next = prev.future[0];
+      return {
+        past: [...prev.past, prev.present],
+        present: next,
+        future: prev.future.slice(1),
+      };
     });
   }, []);
 
   const resetHistory = useCallback((nextElements = []) => {
-    setElements(nextElements);
-    setPast([]);
-    setFuture([]);
+    setHistory({
+      past: [],
+      present: nextElements,
+      future: [],
+    });
   }, []);
 
   return {
-    elements,
-    canUndo: past.length > 0,
-    canRedo: future.length > 0,
+    elements: history.present,
+    canUndo: history.past.length > 0,
+    canRedo: history.future.length > 0,
     commitElements,
     undo,
     redo,

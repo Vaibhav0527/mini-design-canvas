@@ -1,11 +1,43 @@
-import { Rect, Circle, Text, Star, RegularPolygon, Line } from 'react-konva';
+import { useEffect, useState } from 'react';
+import { Rect, Circle, Text, Star, Line, Image as KonvaImage } from 'react-konva';
 
 /**
- * Renders any element type: rect, circle, text, star, triangle, pencil, line.
- * Normalizes Konva Transformer drag/resize/rotate events back to plain state values.
+ * Loads an HTMLImageElement from element.src and renders it inside Konva.
+ */
+function CanvasImageShape({ element, commonProps }) {
+  const [imageObj, setImageObj] = useState(null);
+
+  useEffect(() => {
+    if (!element.src) return;
+    let cancelled = false;
+    const img = new window.Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      if (!cancelled) setImageObj(img);
+    };
+    img.src = element.src;
+    return () => {
+      cancelled = true;
+    };
+  }, [element.src]);
+
+  return (
+    <KonvaImage
+      {...commonProps}
+      fill={undefined}
+      image={imageObj}
+      width={element.width || 200}
+      height={element.height || 150}
+      cornerRadius={element.cornerRadius || 0}
+    />
+  );
+}
+
+/**
+ * Renders any element type: rect, circle, text, star, triangle, pencil, line, image.
+ * Normalizes Konva Transformer drag/resize/rotate events back to true pixel state.
  */
 function CanvasShape({ element, onSelect, onChange, registerRef }) {
-  // Common event props shared by every shape type
   const commonProps = {
     id: element.id,
     x: element.x,
@@ -16,52 +48,63 @@ function CanvasShape({ element, onSelect, onChange, registerRef }) {
     strokeWidth: element.strokeWidth || 0,
     opacity: element.opacity !== undefined ? element.opacity : 1,
     draggable: true,
-    onClick: (e) => { e.cancelBubble = true; onSelect(element.id); },
-    onTap:   (e) => { e.cancelBubble = true; onSelect(element.id); },
+    onClick: (e) => {
+      e.cancelBubble = true;
+      onSelect(element.id);
+    },
+    onTap: (e) => {
+      e.cancelBubble = true;
+      onSelect(element.id);
+    },
     onDragStart: () => onSelect(element.id),
-    onDragEnd: (e) => onChange(element.id, {
-      x: Math.round(e.target.x()),
-      y: Math.round(e.target.y()),
-    }),
-    // Called AFTER Transformer finishes resize/rotate.
-    // We read the accumulated scaleX/scaleY, convert to real pixel sizes,
-    // then reset scale to 1 so stored values are always in true pixels.
+    onDragEnd: (e) => {
+      onChange(element.id, {
+        x: Math.round(e.target.x()),
+        y: Math.round(e.target.y()),
+      });
+    },
     onTransformEnd: (e) => {
-      const node   = e.target;
+      const node = e.target;
       const scaleX = node.scaleX();
       const scaleY = node.scaleY();
       node.scaleX(1);
       node.scaleY(1);
 
       const updates = {
-        x:        Math.round(node.x()),
-        y:        Math.round(node.y()),
+        x: Math.round(node.x()),
+        y: Math.round(node.y()),
         rotation: Math.round(node.rotation()),
       };
 
-      if (element.type === 'rect') {
-        updates.width  = Math.max(10, Math.round(node.width()  * scaleX));
-        updates.height = Math.max(10, Math.round(node.height() * scaleY));
+      if (element.type === 'rect' || element.type === 'image') {
+        updates.width = Math.max(10, Math.round((element.width || node.width()) * scaleX));
+        updates.height = Math.max(10, Math.round((element.height || node.height()) * scaleY));
       } else if (element.type === 'circle') {
-        const scale = Math.max(scaleX, scaleY);
-        updates.radius = Math.max(10, Math.round((element.radius || 50) * scale));
+        // Use whichever axis changed most so side handles shrink and grow cleanly
+        const dominantScale =
+          Math.abs(scaleX - 1) >= Math.abs(scaleY - 1) ? scaleX : scaleY;
+        updates.radius = Math.max(10, Math.round((element.radius || 50) * dominantScale));
       } else if (element.type === 'star') {
-        const scale = Math.max(scaleX, scaleY);
-        updates.outerRadius = Math.max(15, Math.round((element.outerRadius || 60) * scale));
-        updates.innerRadius = Math.max(5,  Math.round((element.innerRadius || 30) * scale));
+        const dominantScale =
+          Math.abs(scaleX - 1) >= Math.abs(scaleY - 1) ? scaleX : scaleY;
+        updates.outerRadius = Math.max(15, Math.round((element.outerRadius || 60) * dominantScale));
+        updates.innerRadius = Math.max(5, Math.round((element.innerRadius || 30) * dominantScale));
       } else if (element.type === 'triangle') {
-        const curRadius = Math.min(element.width || 120, element.height || 100) / 2;
-        updates.width  = Math.max(10, Math.round((element.width  || 120) * scaleX));
+        updates.width = Math.max(10, Math.round((element.width || 120) * scaleX));
         updates.height = Math.max(10, Math.round((element.height || 100) * scaleY));
       } else if (element.type === 'text') {
-        updates.width    = Math.max(40,  Math.round(node.width() * scaleX));
-        updates.fontSize = Math.max(8, Math.min(200, Math.round((element.fontSize || 24) * scaleY)));
+        updates.width = Math.max(40, Math.round((element.width || node.width()) * scaleX));
+        // Side-handle drags only adjust wrapping width without stretching font size
+        if (Math.abs(scaleY - 1) > 0.01) {
+          updates.fontSize = Math.max(
+            8,
+            Math.min(200, Math.round((element.fontSize || 24) * scaleY))
+          );
+        }
       } else if (element.type === 'pencil' || element.type === 'line') {
-        // Lines scale their points array
-        const pts = (element.points || []).map((v, i) =>
+        updates.points = (element.points || []).map((v, i) =>
           Math.round(i % 2 === 0 ? v * scaleX : v * scaleY)
         );
-        updates.points = pts;
       }
 
       onChange(element.id, updates);
@@ -69,7 +112,6 @@ function CanvasShape({ element, onSelect, onChange, registerRef }) {
     ref: (node) => registerRef(element.id, node),
   };
 
-  // ── Rect ───────────────────────────────────────────────────────────────
   if (element.type === 'rect') {
     return (
       <Rect
@@ -81,12 +123,10 @@ function CanvasShape({ element, onSelect, onChange, registerRef }) {
     );
   }
 
-  // ── Circle ─────────────────────────────────────────────────────────────
   if (element.type === 'circle') {
     return <Circle {...commonProps} radius={element.radius || 50} />;
   }
 
-  // ── Star ───────────────────────────────────────────────────────────────
   if (element.type === 'star') {
     return (
       <Star
@@ -98,19 +138,22 @@ function CanvasShape({ element, onSelect, onChange, registerRef }) {
     );
   }
 
-  // ── Triangle (3-sided regular polygon) ─────────────────────────────────
   if (element.type === 'triangle') {
-    const r = Math.min(element.width || 120, element.height || 100) / 2;
+    const w = element.width || 120;
+    const h = element.height || 100;
     return (
-      <RegularPolygon
+      <Line
         {...commonProps}
-        sides={3}
-        radius={Math.max(10, r)}
+        points={[w / 2, 0, w, h, 0, h]}
+        closed={true}
       />
     );
   }
 
-  // ── Freehand pencil path ─────────────────────────────────────────────
+  if (element.type === 'image') {
+    return <CanvasImageShape element={element} commonProps={commonProps} />;
+  }
+
   if (element.type === 'pencil') {
     return (
       <Line
@@ -118,16 +161,15 @@ function CanvasShape({ element, onSelect, onChange, registerRef }) {
         points={element.points || []}
         stroke={element.stroke || element.fill || '#0f172a'}
         strokeWidth={element.strokeWidth || 2}
-        fill={undefined}             // pencil has no fill
-        tension={0.4}                // smooth bezier curve through points
+        fill={undefined}
+        tension={0.4}
         lineCap="round"
         lineJoin="round"
-        hitStrokeWidth={12}          // easier to click thin lines
+        hitStrokeWidth={12}
       />
     );
   }
 
-  // ── Straight line ───────────────────────────────────────────────────
   if (element.type === 'line') {
     return (
       <Line
@@ -142,7 +184,6 @@ function CanvasShape({ element, onSelect, onChange, registerRef }) {
     );
   }
 
-  // ── Text ─────────────────────────────────────────────────────────────
   return (
     <Text
       {...commonProps}

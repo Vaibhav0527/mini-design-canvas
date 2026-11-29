@@ -3,8 +3,9 @@ import { X } from 'lucide-react';
 
 /**
  * Clean modal dialog for creating a new named canvas.
+ * Shows inline errors clearly if backend sync has issues.
  */
-function NewCanvasModal({ isOpen, isSubmitting, onClose, onCreate }) {
+function NewCanvasModal({ isOpen, isSubmitting, error, onClose, onCreate }) {
   const [name, setName] = useState('');
 
   if (!isOpen) return null;
@@ -31,6 +32,12 @@ function NewCanvasModal({ isOpen, isSubmitting, onClose, onCreate }) {
         </div>
 
         <form onSubmit={handleSubmit} className="p-4 space-y-4">
+          {error && (
+            <div className="p-2.5 rounded-md bg-red-50 border border-red-200 text-xs text-red-700">
+              {error}
+            </div>
+          )}
+
           <div>
             <label htmlFor="new-canvas-name" className="block text-xs font-medium text-slate-600 mb-1.5">
               Canvas Name
