@@ -2,13 +2,16 @@
  * Creates a new element object with sensible defaults based on its type.
  * Now includes stroke, opacity, strokeWidth, cornerRadius, fontFamily, fontStyle, align.
  */
-export function createDefaultElement(type, index = 0) {
+export function createDefaultElement(type, index = 0, isHollow = false) {
   const id = `el_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const offset = (index % 8) * 22;
 
   // Rotate through a nice set of starter colors
   const fillColors = ['#3b82f6', '#8b5cf6', '#10b981', '#f59e0b', '#ef4444', '#ec4899', '#06b6d4', '#f97316'];
-  const fill = fillColors[index % fillColors.length];
+  const baseColor = fillColors[index % fillColors.length];
+  const fill = isHollow ? '' : baseColor;
+  const stroke = isHollow ? baseColor : '';
+  const strokeWidth = isHollow ? 2 : 0;
 
   if (type === 'rect') {
     return {
@@ -17,7 +20,7 @@ export function createDefaultElement(type, index = 0) {
       width: 160, height: 100,
       rotation: 0,
       fill,
-      stroke: '', strokeWidth: 0,
+      stroke, strokeWidth,
       cornerRadius: 0,
       opacity: 1,
     };
@@ -30,7 +33,7 @@ export function createDefaultElement(type, index = 0) {
       radius: 55,
       rotation: 0,
       fill,
-      stroke: '', strokeWidth: 0,
+      stroke, strokeWidth,
       opacity: 1,
     };
   }
@@ -44,7 +47,7 @@ export function createDefaultElement(type, index = 0) {
       outerRadius: 60,
       rotation: 0,
       fill,
-      stroke: '', strokeWidth: 0,
+      stroke, strokeWidth,
       opacity: 1,
     };
   }
@@ -56,7 +59,7 @@ export function createDefaultElement(type, index = 0) {
       width: 120, height: 100,
       rotation: 0,
       fill,
-      stroke: '', strokeWidth: 0,
+      stroke, strokeWidth,
       opacity: 1,
     };
   }

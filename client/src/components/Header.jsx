@@ -6,12 +6,17 @@ import {
   Undo2,
   Redo2,
   Download,
+  Shield,
 } from 'lucide-react';
+import AccountMenu from './AccountMenu.jsx';
 
 /**
  * Top application bar with canvas title, undo/redo, export PNG, and file controls.
  */
 function Header({
+  account,
+  onAccountChange,
+  onOpenAdmin,
   canvasName,
   onCanvasNameChange,
   onNewCanvas,
@@ -114,6 +119,19 @@ function Header({
           <Save className="w-4 h-4" />
           <span>{isSaving ? 'Saving...' : 'Save'}</span>
         </button>
+        {onOpenAdmin && (
+          <button
+            type="button"
+            onClick={onOpenAdmin}
+            aria-label="Admin dashboard"
+            title="Admin dashboard"
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-2.5 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            <Shield className="h-4 w-4 text-blue-600" aria-hidden="true" />
+            <span className="hidden xl:inline">Admin dashboard</span>
+          </button>
+        )}
+        <AccountMenu account={account} onAccountChange={onAccountChange} />
       </div>
     </header>
   );

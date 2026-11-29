@@ -45,19 +45,32 @@ function SavedCanvasesModal({
 
         <div className="p-4 overflow-y-auto flex-1">
           {error && (
-            <div className="mb-3 p-3 rounded-md bg-red-50 border border-red-200 text-xs text-red-700 flex items-center justify-between">
-              <span>{error}</span>
-              <button
-                type="button"
-                onClick={onRefresh}
-                className="font-semibold underline ml-2 shrink-0"
-              >
-                Retry
-              </button>
+            <div className="mb-3 p-3 rounded-md bg-amber-50 border border-amber-200 text-xs text-amber-900">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="font-semibold text-amber-950">
+                    {error.includes('SSL') || error.includes('alert number 80') || error.includes('whitelist')
+                      ? 'MongoDB Atlas Network Access Blocked'
+                      : 'Database Connection Issue'}
+                  </p>
+                  <p className="text-[11px] text-amber-800 mt-1 leading-relaxed">
+                    {error.includes('SSL') || error.includes('alert number 80') || error.includes('whitelist')
+                      ? 'Atlas is refusing the SSL handshake because your current IP is not whitelisted. In MongoDB Atlas dashboard → Network Access → Add IP Address → select "Allow Access From Anywhere" (0.0.0.0/0). Your local designs are safe below.'
+                      : error}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onRefresh}
+                  className="font-semibold underline shrink-0 text-amber-900 hover:text-amber-950 text-xs"
+                >
+                  Retry
+                </button>
+              </div>
             </div>
           )}
 
-          {isLoading ? (
+          {isLoading && canvases.length === 0 ? (
             <div className="py-12 text-center text-sm text-slate-500">
               Loading saved canvases...
             </div>
@@ -65,14 +78,14 @@ function SavedCanvasesModal({
             <div className="py-12 text-center">
               <p className="text-sm font-medium text-slate-700">No saved canvases yet</p>
               <p className="text-xs text-slate-500 mt-1">
-                Design something on the canvas and click Save to store it in MongoDB.
+                Design something on the canvas and click <strong>Save</strong> to store it.
               </p>
             </div>
           ) : (
             <ul className="divide-y divide-slate-100 border border-slate-200 rounded-md">
               {canvases.map((canvas) => {
                 const isActive = canvas._id === activeCanvasId;
-                const updatedDate = new Date(canvas.updatedAt).toLocaleString();
+                const updatedDate = canvas.updatedAt ? new Date(canvas.updatedAt).toLocaleString() : 'Just now';
                 return (
                   <li
                     key={canvas._id}
@@ -85,6 +98,15 @@ function SavedCanvasesModal({
                         <span className="text-sm font-medium text-slate-900 truncate">
                           {canvas.name}
                         </span>
+                        {canvas.isLocal ? (
+                          <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                            Local
+                          </span>
+                        ) : (
+                          <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-sky-100 text-sky-800">
+                            Cloud
+                          </span>
+                        )}
                         {isActive && (
                           <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-blue-100 text-blue-700">
                             Active

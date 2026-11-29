@@ -10,6 +10,12 @@ import { detectShape } from './utils/detectShape.js';
 import { readImageFile } from './utils/imageHelper.js';
 import { useCanvasHistory } from './hooks/useCanvasHistory.js';
 import {
+  getLocalCanvases,
+  saveLocalCanvas,
+  deleteLocalCanvas,
+  getLocalCanvasById,
+} from './utils/localCanvasService.js';
+import {
   createCanvas,
   deleteCanvas,
   fetchCanvasById,
@@ -17,14 +23,30 @@ import {
   updateCanvas,
 } from './api/canvasApi.js';
 
-function App() {
+function App({ account, onAccountChange, onOpenAdmin, editorActive }) {
   const [canvasId, setCanvasId] = useState(null);
   const [canvasName, setCanvasName] = useState('Untitled Canvas');
-  const [selectedId, setSelectedId] = useState(null);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const selectedId = selectedIds[0] || null;
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
 
-  // 'select' | 'pencil' | 'line'
+  // 'select' | 'pencil' | 'line' | 'rect' | 'circle' | 'triangle' | 'star' | 'bucket'
   const [activeTool, setActiveTool] = useState('select');
+  const [shapeStyle, setShapeStyle] = useState('solid'); // 'solid' | 'hollow'
+  const [bucketColor, setBucketColor] = useState('#3b82f6');
+
+  // Pencil / Brush options
+  const [pencilBrush, setPencilBrush] = useState('normal');
+  const [pencilWidth, setPencilWidth] = useState(3);
+  const [pencilColor, setPencilColor] = useState('#0f172a');
+
+  function setSelectedId(id) {
+    setSelectedIds(id ? [id] : []);
+  }
+
+  function handleSelectMultiple(ids) {
+    setSelectedIds(ids || []);
+  }
 
   const {
     elements,
@@ -51,6 +73,42 @@ function App() {
   const selectedIndex = elements.findIndex((item) => item.id === selectedId);
   const selectedElement = selectedIndex >= 0 ? elements[selectedIndex] : null;
 
+  // Restore last saved design from localStorage on initial load
+  useEffect(() => {
+    try {
+      const cached = localStorage.getItem('mini_canvas_last_design');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed && Array.isArray(parsed.elements) && parsed.elements.length > 0) {
+          if (parsed.id) setCanvasId(parsed.id);
+          if (parsed.name) setCanvasName(parsed.name);
+          resetHistory(parsed.elements);
+        }
+      }
+    } catch {
+      // Ignore parse errors
+    }
+  }, [resetHistory]);
+
+  // Keep localStorage backup in sync with current elements
+  useEffect(() => {
+    if (elements.length > 0) {
+      try {
+        localStorage.setItem(
+          'mini_canvas_last_design',
+          JSON.stringify({
+            id: canvasId,
+            name: canvasName,
+            elements,
+            updatedAt: new Date().toISOString(),
+          })
+        );
+      } catch {
+        // Ignore quota errors
+      }
+    }
+  }, [elements, canvasId, canvasName]);
+
   function showStatus(text, type = 'success') {
     setStatusMessage({ text, type });
   }
@@ -68,16 +126,43 @@ function App() {
 
   function handleSelectTool(tool) {
     setActiveTool(tool);
-    if (tool === 'pencil' || tool === 'line') {
-      setSelectedId(null);
+    if (tool !== 'select') {
+      setSelectedIds([]);
     }
   }
 
   function handleAddElement(type) {
-    const newElement = createDefaultElement(type, elements.length);
+    const isHollow = shapeStyle === 'hollow';
+    const newElement = createDefaultElement(type, elements.length, isHollow);
     commitElements((prev) => [...prev, newElement]);
-    setSelectedId(newElement.id);
+    setSelectedIds([newElement.id]);
     setHasUnsavedChanges(true);
+  }
+
+  function handleFinishCreateElement(newEl) {
+    commitElements((prev) => [...prev, newEl]);
+    setSelectedIds([newEl.id]);
+    setActiveTool('select');
+    setHasUnsavedChanges(true);
+    showStatus(`Created ${newEl.type}`);
+  }
+
+  function handleFillShape(id, color = bucketColor) {
+    const target = elements.find((el) => el.id === id);
+    if (!target || target.type === 'image') return;
+
+    commitElements((prev) =>
+      prev.map((item) => {
+        if (item.id !== id) return item;
+        return {
+          ...item,
+          fill: color,
+        };
+      })
+    );
+    setSelectedIds([id]);
+    setHasUnsavedChanges(true);
+    showStatus(`Filled ${target.type} with color`);
   }
 
   async function handleImportImage(file) {
@@ -104,7 +189,7 @@ function App() {
       };
 
       commitElements((prev) => [...prev, newImage]);
-      setSelectedId(newImage.id);
+      setSelectedIds([newImage.id]);
       setActiveTool('select');
       setHasUnsavedChanges(true);
       showStatus('Image added to canvas');
@@ -120,10 +205,17 @@ function App() {
     setHasUnsavedChanges(true);
   }
 
+  function handleUpdateMultipleElements(updatesMap) {
+    commitElements((prev) =>
+      prev.map((item) => (updatesMap[item.id] ? { ...item, ...updatesMap[item.id] } : item))
+    );
+    setHasUnsavedChanges(true);
+  }
+
   function handleDeleteSelected() {
-    if (!selectedId) return;
-    commitElements((prev) => prev.filter((item) => item.id !== selectedId));
-    setSelectedId(null);
+    if (selectedIds.length === 0) return;
+    commitElements((prev) => prev.filter((item) => !selectedIds.includes(item.id)));
+    setSelectedIds([]);
     setHasUnsavedChanges(true);
   }
 
@@ -149,7 +241,14 @@ function App() {
     setHasUnsavedChanges(true);
   }
 
-  function handleFinishDraw({ points, originX, originY }) {
+  function handleFinishDraw({
+    points,
+    originX,
+    originY,
+    strokeType = 'normal',
+    stroke = pencilColor,
+    strokeWidth = pencilWidth,
+  }) {
     const id = `el_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     const fillColors = ['#3b82f6', '#8b5cf6', '#10b981', '#f59e0b', '#ef4444', '#ec4899'];
     const fill = fillColors[elements.length % fillColors.length];
@@ -161,20 +260,20 @@ function App() {
         x: originX,
         y: originY,
         points,
-        stroke: '#0f172a',
-        strokeWidth: 2,
+        stroke: stroke || '#0f172a',
+        strokeWidth: strokeWidth || 2,
         fill: '',
         rotation: 0,
         opacity: 1,
       };
       commitElements((prev) => [...prev, newEl]);
-      setSelectedId(newEl.id);
+      setSelectedIds([newEl.id]);
       setHasUnsavedChanges(true);
       return;
     }
 
     const absPoints = points.map((v, i) => (i % 2 === 0 ? v + originX : v + originY));
-    const detected = detectShape(absPoints);
+    const detected = strokeType === 'normal' ? detectShape(absPoints) : null;
 
     if (detected) {
       let newEl;
@@ -209,7 +308,7 @@ function App() {
         };
       }
       commitElements((prev) => [...prev, newEl]);
-      setSelectedId(newEl.id);
+      setSelectedIds([newEl.id]);
       showStatus(`${detected.type.charAt(0).toUpperCase() + detected.type.slice(1)} detected & converted`);
     } else {
       const newEl = {
@@ -218,14 +317,15 @@ function App() {
         x: originX,
         y: originY,
         points,
-        stroke: '#0f172a',
-        strokeWidth: 2,
+        strokeType,
+        stroke: stroke || '#0f172a',
+        strokeWidth: strokeWidth || 3,
         fill: '',
         rotation: 0,
         opacity: 1,
       };
       commitElements((prev) => [...prev, newEl]);
-      setSelectedId(newEl.id);
+      setSelectedIds([newEl.id]);
     }
 
     setHasUnsavedChanges(true);
@@ -234,18 +334,47 @@ function App() {
   function handleExportPng() {
     const stage = stageRef.current;
     if (!stage) return;
-    const previousSelected = selectedId;
-    setSelectedId(null);
-    requestAnimationFrame(() => {
+
+    try {
+      const tr = stage.findOne('Transformer');
+      const wasVisible = tr ? tr.visible() : false;
+      if (tr) {
+        tr.visible(false);
+      }
+
+      // Temporarily reset stage scale so export is always clean 1:1 full artboard
+      const currentScaleX = stage.scaleX();
+      const currentScaleY = stage.scaleY();
+      const currentWidth = stage.width();
+      const currentHeight = stage.height();
+
+      stage.scaleX(1);
+      stage.scaleY(1);
+      stage.width(STAGE_WIDTH);
+      stage.height(STAGE_HEIGHT);
+      stage.draw();
+
       const dataUrl = stage.toDataURL({ pixelRatio: 2 });
+
+      // Restore stage scale and zoom
+      stage.scaleX(currentScaleX);
+      stage.scaleY(currentScaleY);
+      stage.width(currentWidth);
+      stage.height(currentHeight);
+      if (tr && wasVisible) {
+        tr.visible(true);
+      }
+      stage.draw();
+
       const link = document.createElement('a');
       const safeName = (canvasName.trim() || 'canvas').replace(/[^a-z0-9-_]+/gi, '-').toLowerCase();
       link.download = `${safeName}.png`;
       link.href = dataUrl;
       link.click();
-      setSelectedId(previousSelected);
       showStatus('Exported canvas as PNG');
-    });
+    } catch (err) {
+      showStatus('Could not export PNG: ' + err.message, 'error');
+    }
   }
 
   const importImageRef = useRef(handleImportImage);
@@ -253,6 +382,7 @@ function App() {
 
   // Clipboard image paste (Ctrl+V)
   useEffect(() => {
+    if (!editorActive) return;
     function handlePaste(e) {
       const items = e.clipboardData?.items;
       if (!items) return;
@@ -269,10 +399,11 @@ function App() {
     }
     window.addEventListener('paste', handlePaste);
     return () => window.removeEventListener('paste', handlePaste);
-  }, []);
+  }, [editorActive]);
 
   // Keyboard shortcuts
   useEffect(() => {
+    if (!editorActive) return;
     function handleKeyDown(e) {
       const tagName = e.target.tagName;
       if (tagName === 'INPUT' || tagName === 'TEXTAREA') return;
@@ -281,7 +412,25 @@ function App() {
         if (e.key.toLowerCase() === 'v') { handleSelectTool('select'); return; }
         if (e.key.toLowerCase() === 'p') { handleSelectTool('pencil'); return; }
         if (e.key.toLowerCase() === 'l') { handleSelectTool('line'); return; }
-        if (e.key === 'Escape') { handleSelectTool('select'); return; }
+        if (e.key.toLowerCase() === 'b') { handleSelectTool('bucket'); return; }
+        if (e.key === 'Escape') {
+          handleSelectTool('select');
+          setSelectedIds([]);
+          return;
+        }
+
+        // Nudge selected elements with Arrow keys (Shift for 10px, default 1px)
+        if (selectedIds.length > 0 && (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+          e.preventDefault();
+          const step = e.shiftKey ? 10 : 1;
+          const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+          const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+          commitElements((prev) =>
+            prev.map((item) => (selectedIds.includes(item.id) ? { ...item, x: item.x + dx, y: item.y + dy } : item))
+          );
+          setHasUnsavedChanges(true);
+          return;
+        }
       }
 
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
@@ -294,17 +443,17 @@ function App() {
         redo();
         return;
       }
-      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) {
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedIds.length > 0) {
         e.preventDefault();
-        commitElements((prev) => prev.filter((item) => item.id !== selectedId));
-        setSelectedId(null);
+        commitElements((prev) => prev.filter((item) => !selectedIds.includes(item.id)));
+        setSelectedIds([]);
         setHasUnsavedChanges(true);
       }
     }
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedId, undo, redo, commitElements]);
+  }, [editorActive, selectedIds, undo, redo, commitElements]);
 
   function formatApiError(err) {
     if (err.message === 'Failed to fetch') {
@@ -316,11 +465,20 @@ function App() {
   async function loadSavedCanvases() {
     setIsLoadingList(true);
     setListError('');
+
+    // Load local canvases first so user always sees their work even if offline or Atlas is blocked
+    const localList = getLocalCanvases();
+    setSavedCanvases(localList);
+
     try {
-      const list = await fetchCanvases();
-      setSavedCanvases(list);
+      const cloudList = await fetchCanvases();
+      // Combine cloud + local canvases, deduplicating by ID
+      const cloudIds = new Set(cloudList.map((c) => c._id));
+      const localOnly = localList.filter((c) => !cloudIds.has(c._id));
+      setSavedCanvases([...cloudList, ...localOnly]);
     } catch (err) {
       setListError(formatApiError(err));
+      // Local canvases remain displayed so the user can continue working seamlessly!
     } finally {
       setIsLoadingList(false);
     }
@@ -334,17 +492,55 @@ function App() {
   async function handleSaveCanvas() {
     const trimmedName = canvasName.trim() || 'Untitled Canvas';
     setIsSaving(true);
+
+    // 1. Save to local storage first (instant & fail-safe)
+    const localDoc = saveLocalCanvas({
+      _id: canvasId,
+      name: trimmedName,
+      elements,
+    });
+    if (!canvasId) {
+      setCanvasId(localDoc._id);
+    }
+
+    // 2. Try saving to MongoDB Cloud
     try {
-      const saved = canvasId
+      const isCloudId = canvasId && !canvasId.startsWith('local_');
+      const saved = isCloudId
         ? await updateCanvas(canvasId, { name: trimmedName, elements })
         : await createCanvas({ name: trimmedName, elements });
+
       setCanvasId(saved._id);
       setCanvasName(saved.name);
-      resetHistory(saved.elements || []);
+
+      // Keep local copy synced with cloud ID
+      saveLocalCanvas({
+        _id: saved._id,
+        name: saved.name,
+        elements: saved.elements,
+      });
+
+      if (Array.isArray(saved.elements) && saved.elements.length > 0) {
+        resetHistory(saved.elements);
+      } else {
+        resetHistory(elements);
+      }
       setHasUnsavedChanges(false);
-      showStatus(`Saved "${saved.name}" to MongoDB`);
+      showStatus(`Saved "${saved.name}" successfully!`);
     } catch (err) {
-      showStatus(formatApiError(err), 'error');
+      // Local save already succeeded! Do not block the user.
+      setHasUnsavedChanges(false);
+      const isAtlasBlock =
+        err.message.includes('SSL alert number 80') ||
+        err.message.includes('whitelist') ||
+        err.message.includes('SSL') ||
+        err.message.includes('tlsv1 alert internal error');
+
+      if (isAtlasBlock) {
+        showStatus(`Saved locally! (MongoDB Atlas IP access blocked)`, 'warning');
+      } else {
+        showStatus(`Saved locally! (${formatApiError(err)})`, 'warning');
+      }
     } finally {
       setIsSaving(false);
     }
@@ -353,10 +549,15 @@ function App() {
   async function handleCreateNewCanvas(name, onSuccess) {
     setIsSaving(true);
     setNewModalError('');
+
+    // Create locally first
+    const localDoc = saveLocalCanvas({ name, elements: [] });
+
     try {
       const created = await createCanvas({ name, elements: [] });
       setCanvasId(created._id);
       setCanvasName(created.name);
+      saveLocalCanvas({ _id: created._id, name: created.name, elements: [] });
       resetHistory([]);
       setSelectedId(null);
       setHasUnsavedChanges(false);
@@ -364,15 +565,15 @@ function App() {
       onSuccess();
       showStatus(`Created "${created.name}"`);
     } catch (err) {
-      // Fall back to opening a clean local canvas so design work is never blocked
-      setCanvasId(null);
+      // Fall back to local canvas
+      setCanvasId(localDoc._id);
       setCanvasName(name);
       resetHistory([]);
       setSelectedId(null);
-      setHasUnsavedChanges(true);
+      setHasUnsavedChanges(false);
       setIsNewModalOpen(false);
       onSuccess();
-      showStatus(`Created "${name}" locally (${formatApiError(err)})`, 'error');
+      showStatus(`Created "${name}" locally`);
     } finally {
       setIsSaving(false);
     }
@@ -381,12 +582,36 @@ function App() {
   async function handleOpenCanvas(id) {
     setIsLoadingList(true);
     setListError('');
+
+    // Check local storage first
+    const local = getLocalCanvasById(id);
+    if (local && Array.isArray(local.elements)) {
+      setCanvasId(local._id);
+      setCanvasName(local.name);
+      resetHistory(local.elements);
+      setSelectedId(null);
+      setActiveTool('select');
+      setHasUnsavedChanges(false);
+      setIsListModalOpen(false);
+      setIsLoadingList(false);
+      showStatus(`Opened "${local.name}"`);
+      return;
+    }
+
+    // Otherwise fetch from MongoDB
     try {
       const loaded = await fetchCanvasById(id);
       setCanvasId(loaded._id);
       setCanvasName(loaded.name);
       resetHistory(loaded.elements || []);
+      // Cache locally
+      saveLocalCanvas({
+        _id: loaded._id,
+        name: loaded.name,
+        elements: loaded.elements || [],
+      });
       setSelectedId(null);
+      setActiveTool('select');
       setHasUnsavedChanges(false);
       setIsListModalOpen(false);
       showStatus(`Opened "${loaded.name}"`);
@@ -398,25 +623,36 @@ function App() {
   }
 
   async function handleDeleteCanvas(id) {
-    try {
-      await deleteCanvas(id);
-      setSavedCanvases((prev) => prev.filter((item) => item._id !== id));
-      if (canvasId === id) {
-        setCanvasId(null);
-        setCanvasName('Untitled Canvas');
-        resetHistory([]);
-        setSelectedId(null);
-        setHasUnsavedChanges(false);
-      }
-      showStatus('Canvas deleted');
-    } catch (err) {
-      setListError(formatApiError(err));
+    // Delete from local storage immediately
+    deleteLocalCanvas(id);
+    setSavedCanvases((prev) => prev.filter((item) => (item._id || item.id) !== id));
+
+    if (canvasId === id) {
+      setCanvasId(null);
+      setCanvasName('Untitled Canvas');
+      resetHistory([]);
+      setSelectedId(null);
+      setHasUnsavedChanges(false);
     }
+
+    // If it's a cloud canvas, try deleting from server
+    if (!id.startsWith('local_')) {
+      try {
+        await deleteCanvas(id);
+      } catch (err) {
+        console.warn('Could not delete from cloud server:', err);
+      }
+    }
+
+    showStatus('Canvas deleted');
   }
 
   return (
     <div className="h-screen w-screen flex flex-col overflow-hidden bg-slate-100 text-slate-900">
       <Header
+        account={account}
+        onAccountChange={onAccountChange}
+        onOpenAdmin={onOpenAdmin}
         canvasName={canvasName}
         onCanvasNameChange={handleNameChange}
         onNewCanvas={() => {
@@ -441,25 +677,45 @@ function App() {
           onAddElement={handleAddElement}
           onImportImage={handleImportImage}
           onDeleteSelected={handleDeleteSelected}
-          hasSelection={Boolean(selectedElement)}
+          hasSelection={selectedIds.length > 0}
+          shapeStyle={shapeStyle}
+          onToggleShapeStyle={() => setShapeStyle((s) => (s === 'solid' ? 'hollow' : 'solid'))}
+          bucketColor={bucketColor}
+          onChangeBucketColor={setBucketColor}
+          pencilColor={pencilColor}
         />
 
         <CanvasWorkspace
           elements={elements}
           selectedId={selectedId}
+          selectedIds={selectedIds}
           onSelectElement={setSelectedId}
+          onSelectMultiple={handleSelectMultiple}
           onUpdateElement={handleUpdateElement}
+          onUpdateMultipleElements={handleUpdateMultipleElements}
           onFinishDraw={handleFinishDraw}
+          onFinishCreateElement={handleFinishCreateElement}
           onImportImage={handleImportImage}
+          onFillShape={handleFillShape}
           activeTool={activeTool}
           stageRef={stageRef}
+          shapeStyle={shapeStyle}
+          bucketColor={bucketColor}
+          pencilBrush={pencilBrush}
+          pencilWidth={pencilWidth}
+          pencilColor={pencilColor}
+          onChangePencilBrush={setPencilBrush}
+          onChangePencilWidth={setPencilWidth}
+          onChangePencilColor={setPencilColor}
         />
 
         <PropertiesPanel
           selectedElement={selectedElement}
+          selectedCount={selectedIds.length}
           onChange={handleUpdateElement}
           onBringForward={handleBringForward}
           onSendBackward={handleSendBackward}
+          onDeleteSelected={handleDeleteSelected}
           canBringForward={selectedIndex >= 0 && selectedIndex < elements.length - 1}
           canSendBackward={selectedIndex > 0}
         />

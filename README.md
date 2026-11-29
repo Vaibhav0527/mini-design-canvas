@@ -108,6 +108,16 @@ npm run dev
 ```
 Open `http://localhost:5173` in your browser.
 
+### Account registration
+
+Choose **Sign in or register** to sign in or create a user account. The single administrator signs in as `admin@canvas.local` through the same form.
+Run `npm run admin:setup` from `server/` once to create the private local admin password file. You can also supply a password through the server's `ADMIN_PASSWORD` environment variable. The setup command prints the file path.
+Previously registered admin accounts are regular user accounts under this policy.
+
+Accounts are stored under `server/.auth-data/` by default. Set `AUTH_DATA_DIR` to use another private, persistent directory. Sessions last up to 12 hours and are cleared when the API restarts. Account registration works independently of the canvas database.
+
+User accounts can open the editor immediately after registration. Existing pending accounts also have access. Admins can suspend, restore, or delete user accounts from the dashboard. Deleting a user ends their access and frees their email for a new registration. Canvas files are shared among active accounts.
+
 ---
 
 ## API Documentation

@@ -5,6 +5,7 @@
   "main": "server.js",
   "type": "module",
   "scripts": {
+    "admin:setup": "node scripts/setupAdmin.js",
     "dev": "node --watch server.js",
     "start": "node server.js"
   },

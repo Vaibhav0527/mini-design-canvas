@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { AlignLeft, AlignCenter, AlignRight, SlidersHorizontal, ArrowUp, ArrowDown } from 'lucide-react';
+import { AlignLeft, AlignCenter, AlignRight, SlidersHorizontal, ArrowUp, ArrowDown, Layers, Trash2 } from 'lucide-react';
+import { BRUSH_TYPES } from '../utils/brushHelper.js';
 
 const PRESET_COLORS = [
   '#ef4444', '#f97316', '#f59e0b', '#eab308',
@@ -85,12 +86,41 @@ function SectionTitle({ children }) {
  */
 function PropertiesPanel({
   selectedElement,
+  selectedCount = 0,
   onChange,
   onBringForward,
   onSendBackward,
+  onDeleteSelected,
   canBringForward = false,
   canSendBackward = false,
 }) {
+  if (selectedCount > 1) {
+    return (
+      <aside className="w-72 bg-white border-l border-slate-200 p-5 flex flex-col shrink-0">
+        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+          <div className="flex items-center gap-2">
+            <Layers className="w-4 h-4 text-blue-600" />
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-700">Multi-Selection</h2>
+          </div>
+          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">
+            {selectedCount} selected
+          </span>
+        </div>
+        <div className="p-3 my-4 rounded-lg bg-blue-50/60 border border-blue-200 text-xs text-blue-900 leading-relaxed">
+          Drag inside the selection to move it, or drag a handle to resize it. Shift-click an element to add or remove it from the selection.
+        </div>
+        <button
+          type="button"
+          onClick={onDeleteSelected}
+          className="w-full py-2 px-3 rounded-md bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 font-medium text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+        >
+          <Trash2 className="w-4 h-4" />
+          Delete {selectedCount} Elements
+        </button>
+      </aside>
+    );
+  }
+
   if (!selectedElement) {
     return (
       <aside className="w-72 bg-white border-l border-slate-200 p-5 flex flex-col shrink-0">
@@ -116,7 +146,7 @@ function PropertiesPanel({
   }
 
   const el = selectedElement;
-  const supportsFill = el.type !== 'image' && el.type !== 'pencil' && el.type !== 'line';
+  const supportsFill = el.type !== 'image' && el.type !== 'line';
   const supportsDimensions = el.type !== 'pencil' && el.type !== 'line';
 
   return (
@@ -230,7 +260,57 @@ function PropertiesPanel({
         {/* Fill Color */}
         {supportsFill && (
           <section className="space-y-2">
-            <SectionTitle>Fill Color</SectionTitle>
+            <div className="flex items-center justify-between">
+              <SectionTitle>Fill Color</SectionTitle>
+              {!el.fill ? (
+                <span className="text-[10px] font-semibold text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
+                  Empty / Hollow
+                </span>
+              ) : (
+                <span className="text-[10px] font-medium text-slate-500">
+                  Filled
+                </span>
+              )}
+            </div>
+
+            {/* Solid vs Empty Quick Toggle */}
+            <div className="grid grid-cols-2 gap-1 p-0.5 bg-slate-100 rounded-md text-xs font-medium">
+              <button
+                type="button"
+                onClick={() => {
+                  if (!el.fill) {
+                    set('fill', el.stroke || '#3b82f6');
+                  }
+                }}
+                className={`py-1 rounded text-center transition-all ${
+                  el.fill ? 'bg-white shadow-xs text-blue-600 font-semibold' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                ● Solid Fill
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onChange(selectedElement.id, {
+                    fill: '',
+                    stroke: el.stroke || el.fill || '#0f172a',
+                    strokeWidth: el.strokeWidth && el.strokeWidth > 0 ? el.strokeWidth : 2,
+                  });
+                }}
+                className={`py-1 rounded text-center transition-all ${
+                  !el.fill ? 'bg-white shadow-xs text-blue-600 font-semibold' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                ○ Empty (Hollow)
+              </button>
+            </div>
+
+            {!el.fill && (
+              <p className="text-[11px] text-amber-700 bg-amber-50/70 p-2 rounded border border-amber-200/80 leading-relaxed">
+                Shape is currently <strong>empty</strong>. Click any color swatch below or pick a color to fill it!
+              </p>
+            )}
+
             <div className="flex items-center gap-2">
               <input
                 type="color"
@@ -241,20 +321,29 @@ function PropertiesPanel({
               />
               <input
                 type="text"
-                value={el.fill || '#2563eb'}
+                value={el.fill || ''}
+                placeholder="Empty (no fill)"
                 onChange={(e) => set('fill', e.target.value)}
                 maxLength={7}
                 aria-label="Fill hex value"
                 className="flex-1 text-xs font-mono text-slate-800 bg-slate-50 border border-slate-200 rounded-md px-2.5 py-1.5 outline-none focus:border-blue-500 focus:bg-white"
               />
-              <button
-                type="button"
-                title="Remove fill (transparent)"
-                onClick={() => set('fill', '')}
-                className="text-[10px] px-1.5 py-1 rounded border border-slate-200 text-slate-500 hover:bg-slate-100 shrink-0"
-              >
-                None
-              </button>
+              {el.fill && (
+                <button
+                  type="button"
+                  title="Make Empty (remove fill)"
+                  onClick={() => {
+                    onChange(selectedElement.id, {
+                      fill: '',
+                      stroke: el.stroke || el.fill || '#0f172a',
+                      strokeWidth: el.strokeWidth && el.strokeWidth > 0 ? el.strokeWidth : 2,
+                    });
+                  }}
+                  className="text-[10px] px-2 py-1.5 rounded border border-slate-200 text-slate-600 hover:bg-slate-100 shrink-0 font-medium"
+                >
+                  Clear
+                </button>
+              )}
             </div>
 
             <div className="grid grid-cols-8 gap-1 pt-1">
@@ -295,8 +384,33 @@ function PropertiesPanel({
               className="flex-1 text-xs font-mono text-slate-800 bg-slate-50 border border-slate-200 rounded-md px-2.5 py-1.5 outline-none focus:border-blue-500 focus:bg-white"
             />
           </div>
-          <NumberField label="Width" value={el.strokeWidth || 0} min={0} max={30} onChange={(v) => set('strokeWidth', v)} />
+          <NumberField label="Width" value={el.strokeWidth || 0} min={0} max={36} onChange={(v) => set('strokeWidth', v)} />
         </section>
+
+        {/* Pencil Brush Style */}
+        {el.type === 'pencil' && (
+          <section className="space-y-2">
+            <SectionTitle>Brush Style</SectionTitle>
+            <div className="grid grid-cols-2 gap-1.5">
+              {BRUSH_TYPES.map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => set('strokeType', b.id)}
+                  title={b.hint}
+                  className={`text-xs py-1.5 px-2 rounded border flex items-center gap-1.5 transition-colors ${
+                    (el.strokeType || 'normal') === b.id
+                      ? 'bg-blue-50 border-blue-500 text-blue-700 font-semibold'
+                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <span>{b.icon}</span>
+                  <span className="truncate">{b.label}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* Text-specific controls */}
         {el.type === 'text' && (

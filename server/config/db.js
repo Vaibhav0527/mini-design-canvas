@@ -16,9 +16,14 @@ async function connectDB() {
     });
     console.log(`MongoDB connected: ${connection.connection.host}`);
   } catch (error) {
-    if (error.message.includes('whitelist') || error.message.includes('Could not connect to any servers')) {
+    if (
+      error.message.includes('whitelist') ||
+      error.message.includes('Could not connect to any servers') ||
+      error.message.includes('alert number 80') ||
+      error.message.includes('tlsv1 alert')
+    ) {
       console.error(
-        'MongoDB Atlas connection blocked. Check Network Access IP Whitelist in MongoDB Atlas (add current IP or 0.0.0.0/0).'
+        'MongoDB Atlas connection blocked by IP Whitelist. Go to MongoDB Atlas -> Network Access -> Add IP Address -> Allow Access from Anywhere (0.0.0.0/0).'
       );
     }
     throw error;
