@@ -1,4 +1,4 @@
-const ALLOWED_TYPES = ['rect', 'circle', 'text', 'star', 'triangle'];
+const ALLOWED_TYPES = ['rect', 'circle', 'text', 'star', 'triangle', 'pencil', 'line'];
 
 function isFiniteNumber(value) {
   return typeof value === 'number' && Number.isFinite(value);

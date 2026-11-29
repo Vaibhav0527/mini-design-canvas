@@ -10,7 +10,7 @@ const elementSchema = new mongoose.Schema(
     type: {
       type: String,
       required: [true, 'Element type is required'],
-      enum: ['rect', 'circle', 'text', 'star', 'triangle'],
+      enum: ['rect', 'circle', 'text', 'star', 'triangle', 'pencil', 'line'],
     },
     x: {
       type: Number,
@@ -60,6 +60,8 @@ const elementSchema = new mongoose.Schema(
     fontFamily: { type: String },
     fontStyle: { type: String },
     align: { type: String },
+    // Pencil / line: flat array of relative [x0,y0,x1,y1,...] offsets
+    points: { type: [Number], default: undefined },
   },
   { _id: false }
 );
