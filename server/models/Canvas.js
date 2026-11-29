@@ -10,7 +10,7 @@ const elementSchema = new mongoose.Schema(
     type: {
       type: String,
       required: [true, 'Element type is required'],
-      enum: ['rect', 'circle', 'text'],
+      enum: ['rect', 'circle', 'text', 'star', 'triangle'],
     },
     x: {
       type: Number,
@@ -34,6 +34,10 @@ const elementSchema = new mongoose.Schema(
       type: Number,
       min: [1, 'Radius must be at least 1'],
     },
+    innerRadius: { type: Number },
+    outerRadius: { type: Number },
+    numPoints: { type: Number },
+    cornerRadius: { type: Number, default: 0 },
     rotation: {
       type: Number,
       default: 0,
@@ -42,6 +46,9 @@ const elementSchema = new mongoose.Schema(
       type: String,
       default: '#2563eb',
     },
+    stroke: { type: String, default: '' },
+    strokeWidth: { type: Number, default: 0 },
+    opacity: { type: Number, default: 1 },
     text: {
       type: String,
     },
@@ -50,6 +57,9 @@ const elementSchema = new mongoose.Schema(
       min: [8, 'Font size must be at least 8'],
       max: [200, 'Font size cannot exceed 200'],
     },
+    fontFamily: { type: String },
+    fontStyle: { type: String },
+    align: { type: String },
   },
   { _id: false }
 );

@@ -1,22 +1,48 @@
 import { useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, SlidersHorizontal } from 'lucide-react';
+import { AlignLeft, AlignCenter, AlignRight, SlidersHorizontal, ArrowUp, ArrowDown } from 'lucide-react';
 
-const PRESET_COLORS = ['#2563eb', '#0f172a', '#10b981', '#f59e0b', '#ef4444', '#64748b'];
+// --- Constants -----------------------------------------------------------
 
-function NumberField({ label, value, min, max, onChange }) {
-  const [draft, setDraft] = useState(String(Math.round(value ?? 0)));
+const PRESET_COLORS = [
+  // Row 1: Brights
+  '#ef4444', '#f97316', '#f59e0b', '#eab308',
+  '#84cc16', '#22c55e', '#10b981', '#14b8a6',
+  // Row 2: Blues / Purples
+  '#06b6d4', '#3b82f6', '#6366f1', '#8b5cf6',
+  '#a855f7', '#ec4899', '#f43f5e', '#64748b',
+  // Row 3: Darks / Neutrals / Pastels
+  '#0f172a', '#1e293b', '#475569', '#94a3b8',
+  '#e2e8f0', '#fef9c3', '#fce7f3', '#ede9fe',
+];
+
+const FONT_FAMILIES = [
+  'Inter', 'Arial', 'Georgia', 'Times New Roman',
+  'Courier New', 'Trebuchet MS', 'Comic Sans MS', 'Impact',
+  'Verdana', 'Tahoma', 'Lucida Console', 'Palatino',
+];
+
+const FONT_STYLES = [
+  { label: 'Normal',      value: 'normal' },
+  { label: 'Bold',        value: 'bold' },
+  { label: 'Italic',      value: 'italic' },
+  { label: 'Bold Italic', value: 'bold italic' },
+];
+
+const OPACITY_STEPS = [100, 90, 75, 60, 50, 35, 20, 10];
+
+// --- Shared input components -------------------------------------------
+
+function NumberField({ label, value, min, max, step = 1, onChange }) {
+  const [draft, setDraft] = useState(String(Math.round((value ?? 0) * (step < 1 ? 100 : 1)) / (step < 1 ? 100 : 1)));
 
   useEffect(() => {
-    setDraft(String(Math.round(value ?? 0)));
+    setDraft(String(value ?? 0));
   }, [value]);
 
-  function commitValue(raw) {
-    const parsed = Number(raw);
-    if (!Number.isFinite(parsed) || raw === '') {
-      setDraft(String(Math.round(value ?? 0)));
-      return;
-    }
-    let clamped = Math.round(parsed);
+  function commit(raw) {
+    const parsed = parseFloat(raw);
+    if (!Number.isFinite(parsed)) { setDraft(String(value ?? 0)); return; }
+    let clamped = parsed;
     if (min !== undefined) clamped = Math.max(min, clamped);
     if (max !== undefined) clamped = Math.min(max, clamped);
     setDraft(String(clamped));
@@ -24,32 +50,37 @@ function NumberField({ label, value, min, max, onChange }) {
   }
 
   return (
-    <label className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-md px-2.5 py-1.5 focus-within:border-blue-500 focus-within:bg-white transition-colors">
-      <span className="text-xs font-medium text-slate-400 select-none">{label}</span>
+    <label className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-md px-2.5 py-1.5 focus-within:border-blue-500 focus-within:bg-white transition-colors cursor-text">
+      <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide select-none shrink-0 mr-2">{label}</span>
       <input
         type="number"
         value={draft}
-        min={min}
-        max={max}
+        min={min} max={max} step={step}
         onChange={(e) => {
-          const raw = e.target.value;
-          setDraft(raw);
-          const parsed = Number(raw);
-          if (raw !== '' && Number.isFinite(parsed)) {
-            if ((min === undefined || parsed >= min) && (max === undefined || parsed <= max)) {
-              onChange(Math.round(parsed));
-            }
+          setDraft(e.target.value);
+          const p = parseFloat(e.target.value);
+          if (Number.isFinite(p) && (min === undefined || p >= min) && (max === undefined || p <= max)) {
+            onChange(p);
           }
         }}
-        onBlur={() => commitValue(draft)}
+        onBlur={() => commit(draft)}
         className="w-16 text-right text-xs font-medium text-slate-900 bg-transparent outline-none tabular-nums"
       />
     </label>
   );
 }
 
+function SectionTitle({ children }) {
+  return (
+    <h3 className="text-[10px] font-bold uppercase tracking-widest text-slate-400 pt-1">{children}</h3>
+  );
+}
+
+// --- Main component -----------------------------------------------------
+
 /**
- * Right-hand inspector panel providing live two-way editing and layer order controls.
+ * Right-hand inspector panel with live two-way property editing.
+ * Features: color palette, font family/style/align, stroke, opacity, corner radius, layer controls.
  */
 function PropertiesPanel({
   selectedElement,
@@ -64,11 +95,8 @@ function PropertiesPanel({
       <aside className="w-72 bg-white border-l border-slate-200 p-5 flex flex-col shrink-0">
         <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
           <SlidersHorizontal className="w-4 h-4 text-slate-500" />
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-            Properties
-          </h2>
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">Properties</h2>
         </div>
-
         <div className="flex-1 flex flex-col items-center justify-center text-center px-4">
           <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center mb-3">
             <SlidersHorizontal className="w-4 h-4 text-slate-400" />
@@ -82,172 +110,303 @@ function PropertiesPanel({
     );
   }
 
-  function updateField(field, value) {
+  function set(field, value) {
     onChange(selectedElement.id, { [field]: value });
   }
 
+  const el = selectedElement;
+
   return (
-    <aside className="w-72 bg-white border-l border-slate-200 p-4 overflow-y-auto shrink-0 space-y-5">
+    <aside className="w-72 bg-white border-l border-slate-200 overflow-y-auto shrink-0 flex flex-col">
       {/* Header */}
-      <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-          Properties
-        </h2>
-        <span className="text-xs font-medium capitalize px-2 py-0.5 rounded bg-slate-100 text-slate-700">
-          {selectedElement.type}
+      <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 sticky top-0 bg-white z-10">
+        <div className="flex items-center gap-2">
+          <SlidersHorizontal className="w-4 h-4 text-slate-500" />
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">Properties</h2>
+        </div>
+        <span className="text-xs font-medium capitalize px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+          {el.type}
         </span>
       </div>
 
-      {/* Position */}
-      <section className="space-y-2">
-        <h3 className="text-xs font-medium text-slate-600">Position</h3>
-        <div className="grid grid-cols-2 gap-2">
-          <NumberField
-            label="X"
-            value={selectedElement.x}
-            onChange={(val) => updateField('x', val)}
-          />
-          <NumberField
-            label="Y"
-            value={selectedElement.y}
-            onChange={(val) => updateField('y', val)}
-          />
-        </div>
-      </section>
+      <div className="p-4 space-y-5 flex-1">
 
-      {/* Dimensions / Type-specific sizing */}
-      <section className="space-y-2">
-        <h3 className="text-xs font-medium text-slate-600">Dimensions</h3>
-
-        {selectedElement.type === 'rect' && (
-          <div className="grid grid-cols-2 gap-2">
-            <NumberField
-              label="W"
-              value={selectedElement.width}
-              min={1}
-              onChange={(val) => updateField('width', val)}
-            />
-            <NumberField
-              label="H"
-              value={selectedElement.height}
-              min={1}
-              onChange={(val) => updateField('height', val)}
-            />
-          </div>
-        )}
-
-        {selectedElement.type === 'circle' && (
-          <NumberField
-            label="Radius"
-            value={selectedElement.radius}
-            min={1}
-            onChange={(val) => updateField('radius', val)}
-          />
-        )}
-
-        {selectedElement.type === 'text' && (
-          <div className="grid grid-cols-2 gap-2">
-            <NumberField
-              label="W"
-              value={selectedElement.width || 200}
-              min={20}
-              onChange={(val) => updateField('width', val)}
-            />
-            <NumberField
-              label="Size"
-              value={selectedElement.fontSize || 24}
-              min={8}
-              max={200}
-              onChange={(val) => updateField('fontSize', val)}
-            />
-          </div>
-        )}
-      </section>
-
-      {/* Rotation */}
-      <section className="space-y-2">
-        <h3 className="text-xs font-medium text-slate-600">Transform</h3>
-        <NumberField
-          label="Rotation °"
-          value={selectedElement.rotation || 0}
-          onChange={(val) => updateField('rotation', val)}
-        />
-      </section>
-
-      {/* Layer Ordering */}
-      <section className="space-y-2">
-        <h3 className="text-xs font-medium text-slate-600">Layer Order</h3>
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={onBringForward}
-            disabled={!canBringForward}
-            className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-          >
-            <ArrowUp className="w-3.5 h-3.5" />
-            Forward
-          </button>
-          <button
-            type="button"
-            onClick={onSendBackward}
-            disabled={!canSendBackward}
-            className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-          >
-            <ArrowDown className="w-3.5 h-3.5" />
-            Backward
-          </button>
-        </div>
-      </section>
-
-      {/* Fill Color */}
-      <section className="space-y-2">
-        <h3 className="text-xs font-medium text-slate-600">Fill Color</h3>
-        <div className="flex items-center gap-2">
-          <input
-            type="color"
-            value={selectedElement.fill || '#2563eb'}
-            onChange={(e) => updateField('fill', e.target.value)}
-            aria-label="Fill color picker"
-            className="w-9 h-8 p-0.5 rounded border border-slate-200 bg-white cursor-pointer"
-          />
-          <input
-            type="text"
-            value={selectedElement.fill || '#2563eb'}
-            onChange={(e) => updateField('fill', e.target.value)}
-            aria-label="Fill hex value"
-            className="flex-1 text-xs font-mono text-slate-800 bg-slate-50 border border-slate-200 rounded-md px-2.5 py-1.5 outline-none focus:border-blue-500 focus:bg-white"
-          />
-        </div>
-
-        <div className="flex items-center gap-1.5 pt-1">
-          {PRESET_COLORS.map((color) => (
-            <button
-              key={color}
-              type="button"
-              onClick={() => updateField('fill', color)}
-              title={color}
-              style={{ backgroundColor: color }}
-              className={`w-5 h-5 rounded-full border transition-transform hover:scale-110 ${
-                selectedElement.fill === color ? 'border-slate-900 ring-1 ring-slate-400' : 'border-slate-200'
-              }`}
-            />
-          ))}
-        </div>
-      </section>
-
-      {/* Text Content */}
-      {selectedElement.type === 'text' && (
+        {/* Position */}
         <section className="space-y-2">
-          <h3 className="text-xs font-medium text-slate-600">Text Content</h3>
-          <textarea
-            rows={3}
-            value={selectedElement.text ?? ''}
-            onChange={(e) => updateField('text', e.target.value)}
-            placeholder="Enter text..."
-            className="w-full text-xs text-slate-900 bg-slate-50 border border-slate-200 rounded-md p-2.5 outline-none focus:border-blue-500 focus:bg-white resize-none"
-          />
+          <SectionTitle>Position</SectionTitle>
+          <div className="grid grid-cols-2 gap-2">
+            <NumberField label="X" value={el.x} onChange={(v) => set('x', v)} />
+            <NumberField label="Y" value={el.y} onChange={(v) => set('y', v)} />
+          </div>
         </section>
-      )}
+
+        {/* Dimensions */}
+        <section className="space-y-2">
+          <SectionTitle>Size</SectionTitle>
+
+          {el.type === 'rect' && (
+            <div className="grid grid-cols-2 gap-2">
+              <NumberField label="W" value={el.width} min={1} onChange={(v) => set('width', v)} />
+              <NumberField label="H" value={el.height} min={1} onChange={(v) => set('height', v)} />
+            </div>
+          )}
+          {el.type === 'circle' && (
+            <NumberField label="Radius" value={el.radius} min={1} onChange={(v) => set('radius', v)} />
+          )}
+          {el.type === 'star' && (
+            <div className="grid grid-cols-2 gap-2">
+              <NumberField label="Outer R" value={el.outerRadius || 60} min={10} onChange={(v) => set('outerRadius', v)} />
+              <NumberField label="Inner R" value={el.innerRadius || 30} min={5} onChange={(v) => set('innerRadius', v)} />
+            </div>
+          )}
+          {el.type === 'triangle' && (
+            <div className="grid grid-cols-2 gap-2">
+              <NumberField label="W" value={el.width || 120} min={10} onChange={(v) => set('width', v)} />
+              <NumberField label="H" value={el.height || 100} min={10} onChange={(v) => set('height', v)} />
+            </div>
+          )}
+          {el.type === 'text' && (
+            <div className="grid grid-cols-2 gap-2">
+              <NumberField label="Width" value={el.width || 200} min={20} onChange={(v) => set('width', v)} />
+              <NumberField label="Size" value={el.fontSize || 24} min={8} max={200} onChange={(v) => set('fontSize', v)} />
+            </div>
+          )}
+        </section>
+
+        {/* Rect corner radius */}
+        {el.type === 'rect' && (
+          <section className="space-y-2">
+            <SectionTitle>Corner Radius</SectionTitle>
+            <NumberField label="Radius" value={el.cornerRadius || 0} min={0} max={500} onChange={(v) => set('cornerRadius', v)} />
+          </section>
+        )}
+
+        {/* Star points */}
+        {el.type === 'star' && (
+          <section className="space-y-2">
+            <SectionTitle>Points</SectionTitle>
+            <NumberField label="Points" value={el.numPoints || 5} min={3} max={20} onChange={(v) => set('numPoints', v)} />
+          </section>
+        )}
+
+        {/* Rotation */}
+        <section className="space-y-2">
+          <SectionTitle>Rotation</SectionTitle>
+          <NumberField label="°" value={el.rotation || 0} onChange={(v) => set('rotation', v)} />
+        </section>
+
+        {/* Opacity */}
+        <section className="space-y-2">
+          <SectionTitle>Opacity</SectionTitle>
+          <div className="flex items-center gap-2">
+            <input
+              type="range"
+              min={0} max={1} step={0.01}
+              value={el.opacity !== undefined ? el.opacity : 1}
+              onChange={(e) => set('opacity', parseFloat(e.target.value))}
+              className="flex-1 h-1.5 accent-blue-600 cursor-pointer"
+            />
+            <span className="text-xs font-medium text-slate-700 w-9 text-right tabular-nums">
+              {Math.round((el.opacity !== undefined ? el.opacity : 1) * 100)}%
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-1 pt-0.5">
+            {OPACITY_STEPS.map((pct) => (
+              <button
+                key={pct}
+                type="button"
+                onClick={() => set('opacity', pct / 100)}
+                className={`text-[10px] px-1.5 py-0.5 rounded border font-medium transition-colors ${
+                  Math.round((el.opacity !== undefined ? el.opacity : 1) * 100) === pct
+                    ? 'bg-blue-600 text-white border-blue-600'
+                    : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                {pct}%
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* Fill Color */}
+        <section className="space-y-2">
+          <SectionTitle>Fill Color</SectionTitle>
+          <div className="flex items-center gap-2">
+            <input
+              type="color"
+              value={el.fill || '#2563eb'}
+              onChange={(e) => set('fill', e.target.value)}
+              aria-label="Fill color"
+              className="w-9 h-8 p-0.5 rounded border border-slate-200 bg-white cursor-pointer"
+            />
+            <input
+              type="text"
+              value={el.fill || '#2563eb'}
+              onChange={(e) => set('fill', e.target.value)}
+              maxLength={7}
+              aria-label="Fill hex value"
+              className="flex-1 text-xs font-mono text-slate-800 bg-slate-50 border border-slate-200 rounded-md px-2.5 py-1.5 outline-none focus:border-blue-500 focus:bg-white"
+            />
+            <button
+              type="button"
+              title="Remove fill (transparent)"
+              onClick={() => set('fill', '')}
+              className="text-[10px] px-1.5 py-1 rounded border border-slate-200 text-slate-500 hover:bg-slate-100 shrink-0"
+            >
+              None
+            </button>
+          </div>
+
+          {/* Extended color palette */}
+          <div className="grid grid-cols-8 gap-1 pt-1">
+            {PRESET_COLORS.map((color) => (
+              <button
+                key={color}
+                type="button"
+                onClick={() => set('fill', color)}
+                title={color}
+                style={{ backgroundColor: color }}
+                className={`w-6 h-6 rounded border-2 transition-transform hover:scale-110 hover:shadow-sm ${
+                  el.fill === color ? 'border-slate-900 ring-1 ring-offset-1 ring-slate-500' : 'border-white shadow-sm'
+                }`}
+              />
+            ))}
+          </div>
+        </section>
+
+        {/* Stroke */}
+        <section className="space-y-2">
+          <SectionTitle>Stroke / Border</SectionTitle>
+          <div className="flex items-center gap-2">
+            <input
+              type="color"
+              value={el.stroke || '#000000'}
+              onChange={(e) => set('stroke', e.target.value)}
+              aria-label="Stroke color"
+              className="w-9 h-8 p-0.5 rounded border border-slate-200 bg-white cursor-pointer"
+            />
+            <input
+              type="text"
+              value={el.stroke || ''}
+              onChange={(e) => set('stroke', e.target.value)}
+              maxLength={7}
+              placeholder="#000000"
+              aria-label="Stroke hex value"
+              className="flex-1 text-xs font-mono text-slate-800 bg-slate-50 border border-slate-200 rounded-md px-2.5 py-1.5 outline-none focus:border-blue-500 focus:bg-white"
+            />
+          </div>
+          <NumberField label="Width" value={el.strokeWidth || 0} min={0} max={30} onChange={(v) => set('strokeWidth', v)} />
+        </section>
+
+        {/* Text-specific: Font Family, Style, Align */}
+        {el.type === 'text' && (
+          <>
+            <section className="space-y-2">
+              <SectionTitle>Font Family</SectionTitle>
+              <div className="grid grid-cols-2 gap-1.5">
+                {FONT_FAMILIES.map((font) => (
+                  <button
+                    key={font}
+                    type="button"
+                    onClick={() => set('fontFamily', font)}
+                    style={{ fontFamily: font }}
+                    className={`text-xs py-1.5 px-2 rounded border text-left truncate transition-colors ${
+                      (el.fontFamily || 'Inter') === font
+                        ? 'bg-blue-50 border-blue-400 text-blue-800 font-semibold'
+                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    {font}
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section className="space-y-2">
+              <SectionTitle>Font Style</SectionTitle>
+              <div className="grid grid-cols-2 gap-1.5">
+                {FONT_STYLES.map((s) => (
+                  <button
+                    key={s.value}
+                    type="button"
+                    onClick={() => set('fontStyle', s.value)}
+                    className={`text-xs py-1.5 px-2 rounded border transition-colors ${
+                      (el.fontStyle || 'normal') === s.value
+                        ? 'bg-blue-50 border-blue-400 text-blue-800'
+                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                    }`}
+                    style={{
+                      fontStyle: s.value.includes('italic') ? 'italic' : 'normal',
+                      fontWeight: s.value.includes('bold') ? 'bold' : 'normal',
+                    }}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section className="space-y-2">
+              <SectionTitle>Text Align</SectionTitle>
+              <div className="flex items-center gap-1.5">
+                {[
+                  { value: 'left',   Icon: AlignLeft   },
+                  { value: 'center', Icon: AlignCenter },
+                  { value: 'right',  Icon: AlignRight  },
+                ].map(({ value, Icon }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => set('align', value)}
+                    className={`flex-1 flex items-center justify-center py-1.5 rounded border transition-colors ${
+                      (el.align || 'left') === value
+                        ? 'bg-blue-600 border-blue-600 text-white'
+                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section className="space-y-2">
+              <SectionTitle>Text Content</SectionTitle>
+              <textarea
+                rows={3}
+                value={el.text ?? ''}
+                onChange={(e) => set('text', e.target.value)}
+                placeholder="Type here..."
+                className="w-full text-xs text-slate-900 bg-slate-50 border border-slate-200 rounded-md p-2.5 outline-none focus:border-blue-500 focus:bg-white resize-none"
+              />
+            </section>
+          </>
+        )}
+
+        {/* Layer Ordering */}
+        <section className="space-y-2">
+          <SectionTitle>Layer Order</SectionTitle>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={onBringForward}
+              disabled={!canBringForward}
+              className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            >
+              <ArrowUp className="w-3.5 h-3.5" /> Forward
+            </button>
+            <button
+              type="button"
+              onClick={onSendBackward}
+              disabled={!canSendBackward}
+              className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            >
+              <ArrowDown className="w-3.5 h-3.5" /> Backward
+            </button>
+          </div>
+        </section>
+
+      </div>
     </aside>
   );
 }
