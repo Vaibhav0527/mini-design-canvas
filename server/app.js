@@ -8,6 +8,7 @@ import { requireAccountAccess, requireTrustedOrigin } from './middleware/account
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 
 const app = express();
+app.set('trust proxy', 1);
 
 const allowedOrigin = (process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/+$/, '');
 

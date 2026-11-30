@@ -16,7 +16,7 @@ function sessionToken(req) {
 }
 
 function cookieOptions() {
-  const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
+  const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL) || Boolean(process.env.RENDER);
   return {
     httpOnly: true,
     secure: isProd,
