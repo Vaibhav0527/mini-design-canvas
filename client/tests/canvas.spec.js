@@ -34,7 +34,7 @@ async function expectPosition(page, x, y) {
 }
 
 function draft(page) {
-  return page.evaluate(() => JSON.parse(localStorage.getItem('mini_canvas_last_design')).elements);
+  return page.evaluate(() => JSON.parse(localStorage.getItem('mini_canvas_last_design_designer')).elements);
 }
 
 async function addShape(page, label, x, y) {

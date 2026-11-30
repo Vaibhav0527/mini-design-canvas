@@ -2,10 +2,32 @@ import { createHash, randomBytes } from 'node:crypto';
 import { link, mkdir, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import mongoose from 'mongoose';
 import { siteAdmin } from '../config/siteAdmin.js';
+import User from '../models/User.js';
 
 const defaultDirectory = fileURLToPath(new URL('../.auth-data/', import.meta.url));
 let accountMutation = Promise.resolve();
+
+function isDbReady() {
+  return mongoose.connection.readyState === 1;
+}
+
+function toAccountObject(doc) {
+  if (!doc) return null;
+  const obj = typeof doc.toObject === 'function' ? doc.toObject() : doc;
+  return {
+    id: obj.id,
+    name: obj.name,
+    email: obj.email,
+    role: 'user',
+    salt: obj.salt,
+    passwordHash: obj.passwordHash,
+    status: obj.status,
+    createdAt: obj.createdAt,
+    accessUpdatedAt: obj.accessUpdatedAt,
+  };
+}
 
 function dataDirectory() {
   return process.env.AUTH_DATA_DIR || (process.env.VERCEL ? '/tmp/mini-canvas-auth' : defaultDirectory);
@@ -26,11 +48,24 @@ async function readAccount(path) {
   }
 }
 
-export function findAccount(email) {
+export async function findAccount(email) {
+  if (isDbReady()) {
+    const doc = await User.findOne({ email }).lean();
+    return toAccountObject(doc);
+  }
   return readAccount(accountPath(email));
 }
 
 export async function createAccount(account) {
+  if (isDbReady()) {
+    try {
+      await User.create(account);
+      return true;
+    } catch (error) {
+      if (error.code === 11000) return false;
+      throw error;
+    }
+  }
   const directory = dataDirectory();
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const temporaryPath = join(directory, randomBytes(16).toString('hex') + '.tmp');
@@ -48,6 +83,10 @@ export async function createAccount(account) {
 }
 
 export async function listAccounts() {
+  if (isDbReady()) {
+    const docs = await User.find({ email: { $ne: siteAdmin.email } }).lean();
+    return docs.map(toAccountObject);
+  }
   const directory = dataDirectory();
   let files;
   try {
@@ -71,7 +110,17 @@ function modifyUser(id, mutation) {
   return result;
 }
 
-export function updateUserAccess(id, status) {
+export async function updateUserAccess(id, status) {
+  if (isDbReady()) {
+    const existing = await User.findOne({ id });
+    if (!existing) return null;
+    if (existing.status !== status) {
+      existing.status = status;
+      existing.accessUpdatedAt = new Date().toISOString();
+      await existing.save();
+    }
+    return toAccountObject(existing);
+  }
   return modifyUser(id, async (account) => {
     if (account.status === status) return account;
 
@@ -88,7 +137,11 @@ export function updateUserAccess(id, status) {
   });
 }
 
-export function deleteUserAccount(id) {
+export async function deleteUserAccount(id) {
+  if (isDbReady()) {
+    const res = await User.deleteOne({ id });
+    return res.deletedCount > 0 ? true : null;
+  }
   return modifyUser(id, async (account) => {
     await unlink(accountPath(account.email));
     return true;
