@@ -14,6 +14,7 @@ export async function createCanvas(req, res, next) {
     }
 
     const canvas = await Canvas.create({
+      ownerId: req.account.id,
       name: data.name,
       elements: data.elements || [],
     });
@@ -26,11 +27,11 @@ export async function createCanvas(req, res, next) {
 
 /**
  * GET /api/canvases
- * Lists all saved canvases sorted by most recently updated.
+ * Lists saved canvases owned by the authenticated user, sorted by most recently updated.
  */
 export async function getCanvases(req, res, next) {
   try {
-    const canvases = await Canvas.find()
+    const canvases = await Canvas.find({ ownerId: req.account.id })
       .select('name elements createdAt updatedAt')
       .sort({ updatedAt: -1 });
 
@@ -42,7 +43,7 @@ export async function getCanvases(req, res, next) {
 
 /**
  * GET /api/canvases/:id
- * Retrieves a single canvas by its MongoDB ObjectId.
+ * Retrieves a single canvas owned by the authenticated user.
  */
 export async function getCanvasById(req, res, next) {
   try {
@@ -51,7 +52,7 @@ export async function getCanvasById(req, res, next) {
       return res.status(400).json({ message: 'Invalid canvas ID format' });
     }
 
-    const canvas = await Canvas.findById(id);
+    const canvas = await Canvas.findOne({ _id: id, ownerId: req.account.id });
     if (!canvas) {
       return res.status(404).json({ message: 'Canvas not found' });
     }
@@ -64,7 +65,7 @@ export async function getCanvasById(req, res, next) {
 
 /**
  * PUT /api/canvases/:id
- * Updates canvas name and/or elements.
+ * Updates canvas name and/or elements for a canvas owned by the authenticated user.
  */
 export async function updateCanvas(req, res, next) {
   try {
@@ -78,8 +79,8 @@ export async function updateCanvas(req, res, next) {
       return res.status(400).json({ message: error });
     }
 
-    const updated = await Canvas.findByIdAndUpdate(
-      id,
+    const updated = await Canvas.findOneAndUpdate(
+      { _id: id, ownerId: req.account.id },
       { $set: data },
       { new: true, runValidators: true }
     );
@@ -96,7 +97,7 @@ export async function updateCanvas(req, res, next) {
 
 /**
  * DELETE /api/canvases/:id
- * Deletes a saved canvas by ID.
+ * Deletes a saved canvas owned by the authenticated user.
  */
 export async function deleteCanvas(req, res, next) {
   try {
@@ -105,7 +106,7 @@ export async function deleteCanvas(req, res, next) {
       return res.status(400).json({ message: 'Invalid canvas ID format' });
     }
 
-    const deleted = await Canvas.findByIdAndDelete(id);
+    const deleted = await Canvas.findOneAndDelete({ _id: id, ownerId: req.account.id });
     if (!deleted) {
       return res.status(404).json({ message: 'Canvas not found' });
     }

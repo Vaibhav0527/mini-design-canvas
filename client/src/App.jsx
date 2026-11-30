@@ -23,9 +23,13 @@ import {
   updateCanvas,
 } from './api/canvasApi.js';
 
-function readLastDesign() {
+function draftStorageKey(accountId) {
+  return `mini_canvas_last_design_${accountId || 'guest'}`;
+}
+
+function readLastDesign(accountId) {
   try {
-    const draft = JSON.parse(localStorage.getItem('mini_canvas_last_design'));
+    const draft = JSON.parse(localStorage.getItem(draftStorageKey(accountId)));
     if (Array.isArray(draft?.elements)) return draft;
   } catch {
     // Start a blank artboard when browser storage is unavailable.
@@ -34,7 +38,8 @@ function readLastDesign() {
 }
 
 function App({ account, onAccountChange, onOpenAdmin, editorActive }) {
-  const [initialDesign] = useState(readLastDesign);
+  const accountId = account?.id;
+  const [initialDesign] = useState(() => readLastDesign(accountId));
   const [canvasId, setCanvasId] = useState(initialDesign.id || null);
   const [canvasName, setCanvasName] = useState(initialDesign.name || 'Untitled Canvas');
   const [selectedIds, setSelectedIds] = useState([]);
@@ -87,13 +92,13 @@ function App({ account, onAccountChange, onOpenAdmin, editorActive }) {
 
   useEffect(() => {
     try {
-      localStorage.setItem('mini_canvas_last_design', JSON.stringify({
+      localStorage.setItem(draftStorageKey(accountId), JSON.stringify({
         id: canvasId, name: canvasName, elements, unsaved: hasUnsavedChanges, updatedAt: new Date().toISOString(),
       }));
     } catch {
       // The editor can still be used when browser storage is full.
     }
-  }, [elements, canvasId, canvasName, hasUnsavedChanges]);
+  }, [accountId, elements, canvasId, canvasName, hasUnsavedChanges]);
 
   useEffect(() => {
     setSelectedIds(ids => {
@@ -405,7 +410,7 @@ function App({ account, onAccountChange, onOpenAdmin, editorActive }) {
     setListError('');
 
     // Load local canvases first so user always sees their work even if offline or Atlas is blocked
-    const localList = getLocalCanvases();
+    const localList = getLocalCanvases(accountId);
     setSavedCanvases(localList);
 
     try {
@@ -436,7 +441,7 @@ function App({ account, onAccountChange, onOpenAdmin, editorActive }) {
       _id: canvasId,
       name: trimmedName,
       elements,
-    });
+    }, accountId);
     if (!canvasId && localDoc) {
       setCanvasId(localDoc._id);
     }
@@ -456,9 +461,9 @@ function App({ account, onAccountChange, onOpenAdmin, editorActive }) {
         _id: saved._id,
         name: saved.name,
         elements: saved.elements,
-      });
+      }, accountId);
 
-      if (localDoc && localDoc._id !== saved._id) deleteLocalCanvas(localDoc._id);
+      if (localDoc && localDoc._id !== saved._id) deleteLocalCanvas(localDoc._id, accountId);
       setSavedDesign({ name: saved.name, elements });
       showStatus(`Saved "${saved.name}" successfully!`);
     } catch (err) {
@@ -490,14 +495,14 @@ function App({ account, onAccountChange, onOpenAdmin, editorActive }) {
     setNewModalError('');
 
     // Create locally first
-    const localDoc = saveLocalCanvas({ name, elements: [] });
+    const localDoc = saveLocalCanvas({ name, elements: [] }, accountId);
 
     try {
       const created = await createCanvas({ name, elements: [] });
       setCanvasId(created._id);
       setCanvasName(created.name);
-      saveLocalCanvas({ _id: created._id, name: created.name, elements: [] });
-      if (localDoc && localDoc._id !== created._id) deleteLocalCanvas(localDoc._id);
+      saveLocalCanvas({ _id: created._id, name: created.name, elements: [] }, accountId);
+      if (localDoc && localDoc._id !== created._id) deleteLocalCanvas(localDoc._id, accountId);
       const blank = [];
       resetHistory(blank);
       setActiveTool('select');
@@ -532,7 +537,7 @@ function App({ account, onAccountChange, onOpenAdmin, editorActive }) {
     setListError('');
 
     // Check local storage first
-    const local = getLocalCanvasById(id);
+    const local = getLocalCanvasById(id, accountId);
     if (local && Array.isArray(local.elements)) {
       setCanvasId(local._id);
       setCanvasName(local.name);
@@ -558,7 +563,7 @@ function App({ account, onAccountChange, onOpenAdmin, editorActive }) {
         _id: loaded._id,
         name: loaded.name,
         elements: loaded.elements || [],
-      });
+      }, accountId);
       setSelectedId(null);
       setActiveTool('select');
       setSavedDesign({ name: loaded.name, elements: openedElements });
@@ -581,7 +586,7 @@ function App({ account, onAccountChange, onOpenAdmin, editorActive }) {
       }
     }
     // Delete from local storage immediately
-    deleteLocalCanvas(id);
+    deleteLocalCanvas(id, accountId);
     setSavedCanvases((prev) => prev.filter((item) => (item._id || item.id) !== id));
 
     if (canvasId === id) {

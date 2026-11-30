@@ -77,6 +77,7 @@ export function requireAccountAccess(role) {
       if (!account) return res.status(401).json({ message: 'Sign in to continue.' });
       if (account.status !== 'active') return res.status(403).json({ message: 'Your account does not have canvas access.' });
       if (role && account.role !== role) return res.status(403).json({ message: 'Administrator access is required.' });
+      req.account = account;
       next();
     } catch (error) {
       console.error('Access check failed:', error.code || error.name);

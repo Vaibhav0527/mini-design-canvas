@@ -75,6 +75,9 @@ function CanvasWorkspace({
 
   const movingNodesRef = useRef(null);
   const selection = selectedIds.length > 0 ? selectedIds : selectedId ? [selectedId] : [];
+  // Keep a ref of the current selection so drag handlers always see fresh state.
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
 
   function registerShapeRef(id, node) {
     if (node) shapeRefs.current[id] = node;
@@ -120,17 +123,26 @@ function CanvasWorkspace({
 
   function handleShapeDragStart(e) {
     if (movingNodesRef.current) return;
-    const nodes = transformerRef.current?.nodes() || [];
-    movingNodesRef.current = nodes.includes(e.target) ? nodes : [e.target];
+    const tr = transformerRef.current;
+    // Use transformer nodes if this shape is part of the selection; otherwise
+    // fall back to just the dragged shape (e.g. when dragging a freshly selected
+    // shape before the transformer layout effect has re-fired).
+    const trNodes = tr?.nodes() || [];
+    movingNodesRef.current = trNodes.includes(e.target) ? trNodes : [e.target];
+    // If we started dragging a shape that's now selected but the transformer
+    // hasn't caught up yet, force-select it so position commits work correctly.
+    const draggedId = e.target.id();
+    if (draggedId && !selection.includes(draggedId)) {
+      onSelectElement(draggedId);
+    }
     stageRef.current.container().style.cursor = 'grabbing';
   }
 
   function handleShapeDragEnd(e) {
     const nodes = movingNodesRef.current;
     if (!nodes) return;
-    // Konva moves every attached node together and fires dragend once per node.
     movingNodesRef.current = null;
-    stageRef.current.container().style.cursor = 'move';
+    stageRef.current.container().style.cursor = TOOL_CURSOR.select;
 
     const updates = {};
     for (const node of nodes) {

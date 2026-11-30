@@ -8,11 +8,16 @@ import AdminDashboard from './AdminDashboard.jsx';
 const visibilityInterval = 15000;
 const accessError = 'We could not verify your access. Check your connection and try again.';
 
+// A synthetic guest account used when the backend is unreachable.
+const GUEST_ACCOUNT = { id: 'guest', name: 'Guest', email: '', role: 'user', status: 'active' };
+
 export default function AccessGate() {
   const [account, setAccount] = useState(null);
   const [checking, setChecking] = useState(true);
   const [error, setError] = useState('');
   const [viewEditor, setViewEditor] = useState(false);
+  // When backend is down we still let users draw (local-only mode).
+  const [guestMode, setGuestMode] = useState(false);
   const requestRef = useRef(null);
 
   async function refreshAccess() {
@@ -22,18 +27,25 @@ export default function AccessGate() {
     const timeout = window.setTimeout(() => {
       if (request.signal.aborted) return;
       request.abort();
-      setError(accessError);
+      // Backend unreachable — open in guest/local mode instead of blocking.
+      setAccount(GUEST_ACCOUNT);
+      setGuestMode(true);
+      setError('');
       setChecking(false);
     }, 7000);
     try {
       const user = await loadSession(request.signal);
       if (request.signal.aborted) return;
       setAccount(user);
+      setGuestMode(false);
       setError('');
       if (!user) setViewEditor(false);
     } catch {
       if (request.signal.aborted) return;
-      setError(accessError);
+      // Backend unreachable — allow guest access with local storage only.
+      setAccount(GUEST_ACCOUNT);
+      setGuestMode(true);
+      setError('');
     } finally {
       window.clearTimeout(timeout);
       if (!request.signal.aborted) setChecking(false);
@@ -61,13 +73,15 @@ export default function AccessGate() {
   function handleAccountChange(user) {
     requestRef.current?.abort();
     setAccount(user);
+    setGuestMode(false);
     setError('');
     setChecking(false);
     setViewEditor(false);
   }
 
-  if (!checking && !error && account?.status === 'active') {
-    const isAdmin = account.role === 'admin';
+  // Open editor whenever we have an active account (real login or guest mode).
+  if (!checking && account?.status === 'active') {
+    const isAdmin = account.role === 'admin' && !guestMode;
     return (
       <>
         {isAdmin && !viewEditor && <AdminDashboard account={account} onAccountChange={handleAccountChange} onOpenEditor={() => setViewEditor(true)} />}

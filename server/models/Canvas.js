@@ -69,9 +69,14 @@ const elementSchema = new mongoose.Schema(
   { _id: false }
 );
 
-// Schema for a saved canvas document containing its name and elements list.
+// Schema for a saved canvas document containing its owner, name, and elements list.
 const canvasSchema = new mongoose.Schema(
   {
+    ownerId: {
+      type: String,
+      required: [true, 'Canvas owner is required'],
+      index: true,
+    },
     name: {
       type: String,
       required: [true, 'Canvas name is required'],
